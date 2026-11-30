@@ -92,5 +92,41 @@
         {{ formatTime((audioService.duration$ | async) ?? 0) }}
       </span>
     </div>
+
+    <!-- Bandeau d'erreur audio (B7) -->
+    @if (audioService.error$ | async; as error) {
+      @if (error.precheId === current.id) {
+        <div
+          role="alert"
+          aria-live="polite"
+          class="mt-2 flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-2.5 py-2 text-[11px] text-rose-200"
+        >
+          <i class="pi pi-exclamation-triangle text-rose-400 text-xs mt-0.5"></i>
+
+          <div class="flex-1 min-w-0">
+            <p class="leading-snug">{{ error.message }}</p>
+
+            @if (error.canRetry) {
+              <button
+                type="button"
+                (click)="audioService.retry()"
+                class="mt-1 text-[11px] font-semibold text-rose-300 hover:text-rose-200 underline underline-offset-2"
+              >
+                Réessayer
+              </button>
+            }
+          </div>
+
+          <button
+            type="button"
+            (click)="audioService.clearError()"
+            aria-label="Fermer le message d'erreur"
+            class="p-0.5 text-rose-300/70 hover:text-rose-200"
+          >
+            <i class="pi pi-times text-[10px]"></i>
+          </button>
+        </div>
+      }
+    }
   </div>
 }
