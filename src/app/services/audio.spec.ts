@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 
 import { Preche } from '../model/preche.model';
-import { AUDIO_ELEMENT, AudioService } from './audio';
+import { AUDIO_ELEMENT, AudioError, AudioService } from './audio';
 import { CachedAudioLookup, DownloadService } from './download-service';
 
 interface Deferred<T> {
@@ -738,6 +738,500 @@ describe('AudioService', () => {
       service.seekTo(999);
 
       expect(audio.currentTime).toBe(120);
+    });
+  });
+
+  describe('Gestion des erreurs audio (B7)', () => {
+    function mediaError(code: number, message = 'raw browser message'): MediaError {
+      return { code, message } as MediaError;
+    }
+
+    function namedError(name: string, message = 'raw failure'): Error {
+      return Object.assign(new Error(message), { name });
+    }
+
+    function forceError(error: AudioError | null): void {
+      const internals = service as unknown as {
+        errorSubject: { next: (value: AudioError | null) => void };
+      };
+      internals.errorSubject.next(error);
+    }
+
+    describe('État et mapping des erreurs natives', () => {
+      it('should start without an audio error', async () => {
+        expect(await firstValueFrom(service.error$)).toBeNull();
+      });
+
+      it('should expose a network error for MediaError code 2', async () => {
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        service.playPreche(precheA);
+        await flushPromises();
+
+        audio.error = mediaError(2, 'Network error');
+        audio.emit('error');
+
+        const error = await firstValueFrom(service.error$);
+
+        expect(error).toEqual({
+          code: 'network',
+          message: 'Impossible de charger ce prêche. Vérifiez votre connexion puis réessayez.',
+          precheId: precheA.id,
+          canRetry: true,
+        });
+        expect(await firstValueFrom(service.isPlaying$)).toBe(false);
+        expect(error?.message).not.toContain('Network error');
+        expect(error?.message).not.toContain('MediaError');
+        expect(consoleError).toHaveBeenCalled();
+      });
+
+      it('should expose a decode error for MediaError code 3', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        service.playPreche(precheA);
+        await flushPromises();
+
+        audio.error = mediaError(3);
+        audio.emit('error');
+
+        expect(await firstValueFrom(service.error$)).toMatchObject({
+          code: 'decode',
+          precheId: precheA.id,
+          canRetry: false,
+        });
+      });
+
+      it('should expose an unsupported error for MediaError code 4', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        service.playPreche(precheA);
+        await flushPromises();
+
+        audio.error = mediaError(4);
+        audio.emit('error');
+
+        expect(await firstValueFrom(service.error$)).toMatchObject({
+          code: 'unsupported',
+          precheId: precheA.id,
+          canRetry: false,
+        });
+      });
+
+      it('should ignore MediaError code 1 (aborted)', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        service.playPreche(precheA);
+        await flushPromises();
+
+        audio.error = mediaError(1);
+        audio.emit('error');
+
+        expect(await firstValueFrom(service.error$)).toBeNull();
+      });
+
+      it('should ignore an error event without a MediaError', async () => {
+        service.playPreche(precheA);
+        await flushPromises();
+
+        audio.error = null;
+        audio.emit('error');
+
+        expect(await firstValueFrom(service.error$)).toBeNull();
+      });
+
+      it('should ignore a native error during an asynchronous source resolution', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const lookup = createDeferred<CachedAudioLookup>();
+        downloadService.isDownloaded.mockReturnValue(true);
+        downloadService.getCachedAudio.mockReturnValue(lookup.promise);
+
+        service.playPreche(precheA);
+
+        audio.error = mediaError(2);
+        audio.emit('error');
+
+        expect(await firstValueFrom(service.error$)).toBeNull();
+
+        lookup.resolve({ status: 'unavailable' });
+        await flushPromises();
+      });
+
+      it('should ignore a late native error from the previous source after switching tracks', async () => {
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        service.playPreche(precheA);
+        await flushPromises();
+
+        // L'ancienne source est déjà en erreur, mais son événement `error`
+        // n'a pas encore été délivré.
+        audio.error = mediaError(2);
+
+        // L'utilisateur change de piste avant la livraison de l'événement.
+        service.playPreche(precheB);
+        expect(await firstValueFrom(service.error$)).toBeNull();
+
+        // L'événement tardif de l'ancienne source arrive maintenant.
+        audio.emit('error');
+
+        expect(await firstValueFrom(service.error$)).toBeNull();
+        expect(consoleError).not.toHaveBeenCalled();
+      });
+
+      it('should still report a genuine error from the new source', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        service.playPreche(precheA);
+        await flushPromises();
+
+        audio.error = mediaError(2);
+        service.playPreche(precheB);
+        await flushPromises();
+
+        // Nouvelle source, nouvelle erreur : elle doit être attribuée à B.
+        audio.error = mediaError(3);
+        audio.emit('error');
+
+        expect(await firstValueFrom(service.error$)).toMatchObject({
+          code: 'decode',
+          precheId: precheB.id,
+          canRetry: false,
+        });
+      });
+
+      it('should not expose an error after stop', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        service.playPreche(precheA);
+        await flushPromises();
+
+        audio.error = mediaError(2);
+        audio.emit('error');
+        expect(await firstValueFrom(service.error$)).not.toBeNull();
+
+        service.stop();
+
+        expect(await firstValueFrom(service.error$)).toBeNull();
+
+        audio.error = mediaError(2);
+        audio.emit('error');
+
+        expect(await firstValueFrom(service.error$)).toBeNull();
+      });
+    });
+
+    describe('Mapping des rejets de play()', () => {
+      it('should map NotAllowedError to an autoplay error', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const play = audio.queuePlayPromise();
+
+        service.playPreche(precheA);
+        play.reject(namedError('NotAllowedError', 'blocked by policy'));
+        await flushPromises();
+
+        const error = await firstValueFrom(service.error$);
+
+        expect(error).toMatchObject({
+          code: 'autoplay',
+          precheId: precheA.id,
+          canRetry: true,
+        });
+        expect(error?.message).toContain('bloquée par le navigateur');
+        expect(error?.message).not.toContain('blocked by policy');
+      });
+
+      it('should map NotSupportedError to an unsupported error', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const play = audio.queuePlayPromise();
+
+        service.playPreche(precheA);
+        play.reject(namedError('NotSupportedError'));
+        await flushPromises();
+
+        expect(await firstValueFrom(service.error$)).toMatchObject({
+          code: 'unsupported',
+          canRetry: false,
+        });
+      });
+
+      it('should map NotReadableError to a decode error', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const play = audio.queuePlayPromise();
+
+        service.playPreche(precheA);
+        play.reject(namedError('NotReadableError'));
+        await flushPromises();
+
+        expect(await firstValueFrom(service.error$)).toMatchObject({
+          code: 'decode',
+          canRetry: false,
+        });
+      });
+
+      it('should ignore an AbortError', async () => {
+        const play = audio.queuePlayPromise();
+
+        service.playPreche(precheA);
+        play.reject(namedError('AbortError'));
+        await flushPromises();
+
+        expect(await firstValueFrom(service.error$)).toBeNull();
+      });
+
+      it('should not expose a late rejection from a previous track', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const playA = audio.queuePlayPromise();
+        const playB = audio.queuePlayPromise();
+
+        service.playPreche(precheA);
+        service.playPreche(precheB);
+        playB.resolve();
+        await flushPromises();
+
+        playA.reject(namedError('NotAllowedError'));
+        await flushPromises();
+
+        expect(await firstValueFrom(service.error$)).toBeNull();
+      });
+    });
+
+    describe("Cycle de vie de l'erreur", () => {
+      it('should clear the error when a new track starts', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        service.playPreche(precheA);
+        await flushPromises();
+
+        audio.error = mediaError(2);
+        audio.emit('error');
+        expect(await firstValueFrom(service.error$)).not.toBeNull();
+
+        service.playPreche(precheB);
+
+        expect(await firstValueFrom(service.error$)).toBeNull();
+      });
+
+      it('should clear the error when playback succeeds', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        service.playPreche(precheA);
+        await flushPromises();
+
+        audio.error = mediaError(2);
+        audio.emit('error');
+        expect(await firstValueFrom(service.error$)).not.toBeNull();
+
+        audio.emit('playing');
+
+        expect(await firstValueFrom(service.error$)).toBeNull();
+      });
+
+      it('should clear the error on stop', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        service.playPreche(precheA);
+        await flushPromises();
+
+        audio.error = mediaError(2);
+        audio.emit('error');
+
+        service.stop();
+
+        expect(await firstValueFrom(service.error$)).toBeNull();
+      });
+
+      it('should clear the error with clearError()', async () => {
+        forceError({
+          code: 'unknown',
+          message: 'Erreur',
+          precheId: precheA.id,
+          canRetry: true,
+        });
+
+        service.clearError();
+
+        expect(await firstValueFrom(service.error$)).toBeNull();
+      });
+
+      it('should keep a single error and replace it with a new one', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        service.playPreche(precheA);
+        await flushPromises();
+
+        audio.error = mediaError(2);
+        audio.emit('error');
+        const first = await firstValueFrom(service.error$);
+
+        audio.error = mediaError(3);
+        audio.emit('error');
+        const second = await firstValueFrom(service.error$);
+
+        expect(first?.code).toBe('network');
+        expect(second?.code).toBe('decode');
+      });
+    });
+
+    describe('retry()', () => {
+      it('should do nothing without a current track', () => {
+        service.retry();
+
+        expect(audio.load).not.toHaveBeenCalled();
+        expect(audio.play).not.toHaveBeenCalled();
+      });
+
+      it('should do nothing without an available source', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        service.playPreche(precheA);
+        await flushPromises();
+
+        audio.error = mediaError(2);
+        audio.emit('error');
+        audio.src = '';
+        audio.load.mockClear();
+        audio.play.mockClear();
+
+        service.retry();
+
+        expect(audio.load).not.toHaveBeenCalled();
+        expect(audio.play).not.toHaveBeenCalled();
+        expect(await firstValueFrom(service.error$)).toMatchObject({ code: 'network' });
+      });
+
+      it('should do nothing without an active error', async () => {
+        service.playPreche(precheA);
+        await flushPromises();
+        audio.load.mockClear();
+        audio.play.mockClear();
+
+        service.retry();
+
+        expect(audio.load).not.toHaveBeenCalled();
+        expect(audio.play).not.toHaveBeenCalled();
+        expect(await firstValueFrom(service.error$)).toBeNull();
+      });
+
+      it('should do nothing for a non-retryable error', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        service.playPreche(precheA);
+        await flushPromises();
+
+        audio.error = mediaError(3);
+        audio.emit('error');
+        audio.load.mockClear();
+        audio.play.mockClear();
+
+        service.retry();
+
+        expect(audio.load).not.toHaveBeenCalled();
+        expect(audio.play).not.toHaveBeenCalled();
+        expect(await firstValueFrom(service.error$)).toMatchObject({
+          code: 'decode',
+          canRetry: false,
+        });
+      });
+
+      it('should do nothing for an error that belongs to another track', async () => {
+        service.playPreche(precheA);
+        await flushPromises();
+
+        forceError({
+          code: 'network',
+          message: 'Erreur',
+          precheId: precheB.id,
+          canRetry: true,
+        });
+        audio.load.mockClear();
+        audio.play.mockClear();
+
+        service.retry();
+
+        expect(audio.load).not.toHaveBeenCalled();
+        expect(audio.play).not.toHaveBeenCalled();
+        expect(await firstValueFrom(service.error$)).not.toBeNull();
+      });
+
+      it('should reload and restart a retryable source', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        service.playPreche(precheA);
+        await flushPromises();
+
+        audio.error = mediaError(2);
+        audio.emit('error');
+        audio.load.mockClear();
+        audio.play.mockClear();
+
+        service.retry();
+
+        expect(await firstValueFrom(service.error$)).toBeNull();
+        expect(audio.load).toHaveBeenCalledTimes(1);
+        expect(audio.play).toHaveBeenCalledTimes(1);
+        expect(await firstValueFrom(service.currentTime$)).toBe(0);
+        expect(await firstValueFrom(service.duration$)).toBe(0);
+      });
+
+      it('should expose a new error when retry fails', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        service.playPreche(precheA);
+        await flushPromises();
+
+        audio.error = mediaError(2);
+        audio.emit('error');
+
+        const play = audio.queuePlayPromise();
+        service.retry();
+        play.reject(namedError('NotAllowedError'));
+        await flushPromises();
+
+        expect(await firstValueFrom(service.error$)).toMatchObject({
+          code: 'autoplay',
+          canRetry: true,
+        });
+      });
+    });
+
+    describe('togglePlayPause() avec une erreur', () => {
+      it('should retry a retryable error instead of pausing', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        service.playPreche(precheA);
+        await flushPromises();
+
+        audio.error = mediaError(2);
+        audio.emit('error');
+        audio.load.mockClear();
+        audio.play.mockClear();
+        audio.pause.mockClear();
+
+        service.togglePlayPause();
+
+        expect(audio.load).toHaveBeenCalledTimes(1);
+        expect(audio.play).toHaveBeenCalledTimes(1);
+        expect(audio.pause).not.toHaveBeenCalled();
+      });
+
+      it('should do nothing for a non-retryable error', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        service.playPreche(precheA);
+        await flushPromises();
+
+        audio.error = mediaError(4);
+        audio.emit('error');
+        audio.load.mockClear();
+        audio.play.mockClear();
+        audio.pause.mockClear();
+
+        service.togglePlayPause();
+
+        expect(audio.load).not.toHaveBeenCalled();
+        expect(audio.play).not.toHaveBeenCalled();
+        expect(audio.pause).not.toHaveBeenCalled();
+        expect(await firstValueFrom(service.error$)).toMatchObject({
+          code: 'unsupported',
+          canRetry: false,
+        });
+      });
+
+      it('should keep the normal play/pause behaviour without an error', async () => {
+        audio.src = precheA.audioUrl;
+        audio.paused = true;
+
+        service.togglePlayPause();
+        expect(audio.play).toHaveBeenCalledTimes(1);
+
+        await flushPromises();
+        audio.paused = false;
+
+        service.togglePlayPause();
+        expect(audio.pause).toHaveBeenCalledTimes(1);
+      });
     });
   });
 });

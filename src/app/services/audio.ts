@@ -8,6 +8,22 @@ export const AUDIO_ELEMENT = new InjectionToken<HTMLAudioElement>('AUDIO_ELEMENT
   factory: () => new Audio(),
 });
 
+/**
+ * Catégories d'erreur audio exposées à l'interface (B7).
+ * Elles ne contiennent aucun détail technique du navigateur.
+ */
+export type AudioErrorCode = 'network' | 'decode' | 'unsupported' | 'autoplay' | 'unknown';
+
+export interface AudioError {
+  code: AudioErrorCode;
+  /** Message utilisateur, en français, sans détail technique. */
+  message: string;
+  /** Identifiant de la piste concernée, pour ignorer une erreur obsolète. */
+  precheId: string | null;
+  /** Indique si une nouvelle tentative a un sens. */
+  canRetry: boolean;
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -43,6 +59,13 @@ export class AudioService {
   duration$ = this.durationSubject.asObservable();
 
   /**
+   * Erreur audio courante (B7). `null` signifie qu'aucune erreur n'est à
+   * afficher. Un seul flux suffit : une nouvelle erreur remplace l'ancienne.
+   */
+  private errorSubject = new BehaviorSubject<AudioError | null>(null);
+  error$ = this.errorSubject.asObservable();
+
+  /**
    * Identifie la requête de lecture courante. Une promesse play() issue
    * d'une piste précédente ne doit jamais modifier l'état d'une piste
    * plus récente (B4).
@@ -69,6 +92,21 @@ export class AudioService {
    */
   private currentBlobUrl: string | null = null;
 
+  /**
+   * Indique qu'une résolution asynchrone de source locale est en cours (B7).
+   * Pendant cette fenêtre, un événement `error` provient encore de l'ancienne
+   * source : il ne doit pas être attribué à la nouvelle piste.
+   */
+  private isResolvingSource = false;
+
+  /**
+   * Erreur média présente avant l'application de la source courante (B7).
+   * Elle appartient forcément à une source précédente : un événement `error`
+   * tardif qui la référence encore ne doit pas être attribué à la piste
+   * courante, même si le navigateur n'a pas encore réinitialisé `audio.error`.
+   */
+  private staleMediaError: MediaError | null = null;
+
   // Le constructeur est appelé une seule fois, lorsque le service est créé.
   constructor() {
     /* Synchroniser isPlaying$ avec l'état réel du lecteur (B1).
@@ -76,16 +114,17 @@ export class AudioService {
     la lecture, pause/waiting/ended/error l'arrêtent.
     */
     this.audio.onplay = () => this.updatePlayingState(true);
-    this.audio.onplaying = () => this.updatePlayingState(true);
+    this.audio.onplaying = () => {
+      this.updatePlayingState(true);
+      // Une lecture réellement démarrée confirme que l'erreur est levée (B7).
+      this.clearError();
+    };
     this.audio.onpause = () => this.updatePlayingState(false);
     this.audio.onwaiting = () => this.updatePlayingState(false);
     this.audio.onended = () => this.updatePlayingState(false);
 
     // Écouter les erreurs d'audio (URL introuvable, format non pris en charge, etc.)
-    this.audio.onerror = () => {
-      console.error("Erreur de chargement audio :", this.audio.error);
-      this.updatePlayingState(false);
-    };
+    this.audio.onerror = () => this.handleMediaError();
 
     this.audio.ontimeupdate = () => {
       this.currentTimeSubject.next(this.audio.currentTime);
@@ -100,6 +139,148 @@ export class AudioService {
   private updatePlayingState(isPlaying: boolean): void {
     if (this.isPlayingSubject.value === isPlaying) return;
     this.isPlayingSubject.next(isPlaying);
+  }
+
+  /**
+   * Traite une erreur native `MediaError` (B7).
+   * Les événements non exploitables ou obsolètes sont ignorés.
+   */
+  private handleMediaError(): void {
+    const mediaError = this.audio.error;
+
+    // Une erreur sans MediaError associé n'est pas exploitable.
+    if (!mediaError) return;
+
+    // Un événement tardif peut encore référencer l'erreur de l'ancienne
+    // source : elle a été mémorisée avant l'application de la source
+    // courante, donc elle ne concerne pas la piste affichée (B7).
+    if (mediaError === this.staleMediaError) return;
+
+    const current = this.currentPrecheSubject.value;
+    if (!current) return;
+
+    // Pendant une résolution locale asynchrone, l'ancienne source peut
+    // encore émettre un événement : il ne concerne pas la piste courante.
+    if (this.isResolvingSource) return;
+
+    const audioError = this.mapMediaError(mediaError, current.id);
+
+    // Un abandon (code 1) accompagne une pause ou un changement de source :
+    // il ne doit pas produire de message utilisateur.
+    if (!audioError) {
+      this.updatePlayingState(false);
+      return;
+    }
+
+    console.error('Erreur de chargement audio :', mediaError);
+    this.updatePlayingState(false);
+    this.reportError(audioError);
+  }
+
+  /**
+   * Convertit un code `MediaError` en erreur utilisateur (B7).
+   * Retourne `null` pour les erreurs volontaires à ignorer.
+   */
+  private mapMediaError(error: MediaError, precheId: string): AudioError | null {
+    switch (error.code) {
+      case 1: // MEDIA_ERR_ABORTED
+        return null;
+      case 2: // MEDIA_ERR_NETWORK
+        return {
+          code: 'network',
+          message: 'Impossible de charger ce prêche. Vérifiez votre connexion puis réessayez.',
+          precheId,
+          canRetry: true,
+        };
+      case 3: // MEDIA_ERR_DECODE
+        return {
+          code: 'decode',
+          message: 'Ce fichier audio est illisible ou endommagé.',
+          precheId,
+          canRetry: false,
+        };
+      case 4: // MEDIA_ERR_SRC_NOT_SUPPORTED
+        return {
+          code: 'unsupported',
+          message: "Ce format audio n'est pas pris en charge par votre navigateur.",
+          precheId,
+          canRetry: false,
+        };
+      default:
+        return {
+          code: 'unknown',
+          message: 'La lecture de ce prêche a échoué. Réessayez dans un instant.',
+          precheId,
+          canRetry: true,
+        };
+    }
+  }
+
+  /**
+   * Convertit un rejet de `play()` en erreur utilisateur (B7).
+   * Le nom de l'exception est utilisé, jamais son message brut.
+   */
+  private mapPlaybackError(error: unknown, precheId: string | null): AudioError | null {
+    const name = (error as { name?: string } | null)?.name;
+
+    switch (name) {
+      case 'NotAllowedError':
+        return {
+          code: 'autoplay',
+          message: 'La lecture a été bloquée par le navigateur. Appuyez sur Réessayer.',
+          precheId,
+          canRetry: true,
+        };
+      case 'NotSupportedError':
+        return {
+          code: 'unsupported',
+          message: "Ce format audio n'est pas pris en charge par votre navigateur.",
+          precheId,
+          canRetry: false,
+        };
+      case 'NotReadableError':
+        return {
+          code: 'decode',
+          message: 'Ce fichier audio est illisible ou endommagé.',
+          precheId,
+          canRetry: false,
+        };
+      case 'AbortError':
+        // Interruption volontaire (pause, changement de source) : à ignorer.
+        return null;
+      default:
+        return {
+          code: 'unknown',
+          message: 'La lecture de ce prêche a échoué. Réessayez dans un instant.',
+          precheId,
+          canRetry: true,
+        };
+    }
+  }
+
+  /**
+   * Publie une erreur, en évitant de réémettre immédiatement la même (B7).
+   */
+  private reportError(error: AudioError): void {
+    const current = this.errorSubject.value;
+
+    if (
+      current &&
+      current.code === error.code &&
+      current.precheId === error.precheId
+    ) {
+      return;
+    }
+
+    this.errorSubject.next(error);
+  }
+
+  /**
+   * Efface l'erreur courante (B7).
+   */
+  clearError(): void {
+    if (this.errorSubject.value === null) return;
+    this.errorSubject.next(null);
   }
 
   private syncDuration(): void {
@@ -145,18 +326,22 @@ export class AudioService {
     //lancer le nouveau preche
     this.currentPrecheSubject.next(preche);
     this.resetProgress();
+    // Une nouvelle piste repart d'un état sain (B7).
+    this.clearError();
 
     // Configurer la session média pour l'écran de verrouillage & arrière-plan
     this.setupMediaSession(preche);
 
     // Une piste non téléchargée se lit directement depuis son URL distante.
     if (!this.downloadService.isDownloaded(preche)) {
+      this.isResolvingSource = false;
       this.applySource(preche.audioUrl, false);
       return;
     }
 
     // Une piste téléchargée n'est lue localement que si le fichier existe
     // réellement dans Cache API ; sinon on retombe sur l'URL distante.
+    this.isResolvingSource = true;
     void this.startDownloadedPreche(preche, sourceRequestId);
   }
 
@@ -215,6 +400,12 @@ export class AudioService {
   private applySource(url: string, isBlob: boolean): void {
     const previousBlobUrl = this.currentBlobUrl;
 
+    // Toute erreur déjà présente appartient à l'ancienne source (B7) :
+    // on la mémorise avant que `load()` ne réinitialise l'élément.
+    this.staleMediaError = this.audio.error;
+
+    // La source est désormais connue : la fenêtre de résolution se termine (B7).
+    this.isResolvingSource = false;
     this.currentBlobUrl = isBlob ? url : null;
     this.audio.src = url;
     this.audio.load();
@@ -284,6 +475,8 @@ export class AudioService {
       .then(() => {
         if (requestId !== this.playRequestId) return;
         this.updatePlayingState(true);
+        // Une lecture réussie lève l'erreur courante (B7).
+        this.clearError();
       })
       .catch((error) => this.handlePlaybackError(error, requestId));
   }
@@ -294,6 +487,14 @@ export class AudioService {
 
     console.error('Erreur lecture audio:', error);
     this.updatePlayingState(false);
+
+    const current = this.currentPrecheSubject.value;
+    const mapped = this.mapPlaybackError(error, current?.id ?? null);
+
+    // `AbortError` et assimilés : interruption volontaire, aucun message.
+    if (!mapped) return;
+
+    this.reportError(mapped);
   }
 
   private pausePlayback(): void {
@@ -334,11 +535,46 @@ export class AudioService {
   togglePlayPause(): void {
     if (!this.audio.src) return;
 
+    const error = this.errorSubject.value;
+
+    if (error) {
+      // Seules les erreurs réessayables relancent la lecture (B7).
+      // Une erreur définitive ne doit pas provoquer de nouvelle tentative
+      // depuis le bouton principal.
+      if (error.canRetry) {
+        this.retry();
+      }
+      return;
+    }
+
     if (this.audio.paused) {
       this.startPlayback();
     } else {
       this.pausePlayback();
     }
+  }
+
+  /**
+   * Relance la source courante après une erreur réessayable (B7).
+   *
+   * Gardes impératives : une piste courante, une source disponible, une
+   * erreur active autorisant une nouvelle tentative, et une erreur qui
+   * concerne bien la piste courante. Si une garde échoue, aucune action
+   * n'est effectuée (pas de load(), pas de play(), pas de nettoyage).
+   */
+  retry(): void {
+    const current = this.currentPrecheSubject.value;
+    const error = this.errorSubject.value;
+
+    if (!current) return;
+    if (!this.audio.src) return;
+    if (!error || !error.canRetry) return;
+    if (error.precheId !== null && error.precheId !== current.id) return;
+
+    this.clearError();
+    this.resetProgress();
+    this.audio.load();
+    this.startPlayback();
   }
 
   getCurrentpreche(): Preche | null {
@@ -364,6 +600,8 @@ export class AudioService {
     this.isPlayingSubject.next(false);
     this.currentTimeSubject.next(0);
     this.durationSubject.next(0);
+    this.isResolvingSource = false;
+    this.clearError();
 
     this.clearMediaSession();
   }
