@@ -3,6 +3,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { Preche } from '../model/preche.model';
 import { AUDIO_ELEMENT, AudioService } from './audio';
+import { CachedAudioLookup, DownloadService } from './download-service';
 
 interface Deferred<T> {
   promise: Promise<T>;
@@ -22,8 +23,9 @@ function createDeferred<T>(): Deferred<T> {
 }
 
 async function flushPromises(): Promise<void> {
-  await Promise.resolve();
-  await Promise.resolve();
+  for (let i = 0; i < 6; i++) {
+    await Promise.resolve();
+  }
 }
 
 /**
@@ -146,6 +148,61 @@ function restoreMediaSession(): void {
   vi.unstubAllGlobals();
 }
 
+class FakeDownloadService {
+  isDownloaded = vi.fn((_preche: Preche): boolean => false);
+
+  getCachedAudio = vi.fn(
+    async (_preche: Preche): Promise<CachedAudioLookup> => ({ status: 'unavailable' }),
+  );
+
+  removeDownload = vi.fn(async (_preche: Preche): Promise<void> => undefined);
+}
+
+let originalCreateObjectUrl: PropertyDescriptor | undefined;
+let originalRevokeObjectUrl: PropertyDescriptor | undefined;
+
+function installObjectUrlSupport(): {
+  create: ReturnType<typeof vi.fn>;
+  revoke: ReturnType<typeof vi.fn>;
+} {
+  originalCreateObjectUrl = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+  originalRevokeObjectUrl = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+
+  let counter = 0;
+  const create = vi.fn(() => `blob:warate-${++counter}`);
+  const revoke = vi.fn();
+
+  Object.defineProperty(URL, 'createObjectURL', {
+    configurable: true,
+    writable: true,
+    value: create,
+  });
+  Object.defineProperty(URL, 'revokeObjectURL', {
+    configurable: true,
+    writable: true,
+    value: revoke,
+  });
+
+  return { create, revoke };
+}
+
+function restoreObjectUrlSupport(): void {
+  if (originalCreateObjectUrl) {
+    Object.defineProperty(URL, 'createObjectURL', originalCreateObjectUrl);
+  } else {
+    Reflect.deleteProperty(URL, 'createObjectURL');
+  }
+
+  if (originalRevokeObjectUrl) {
+    Object.defineProperty(URL, 'revokeObjectURL', originalRevokeObjectUrl);
+  } else {
+    Reflect.deleteProperty(URL, 'revokeObjectURL');
+  }
+
+  originalCreateObjectUrl = undefined;
+  originalRevokeObjectUrl = undefined;
+}
+
 const precheA: Preche = {
   id: 'preche-a',
   audioUrl: 'https://example.com/audio-a.mp3',
@@ -170,20 +227,30 @@ describe('AudioService', () => {
   let service: AudioService;
   let audio: FakeAudioElement;
   let mediaSession: FakeMediaSession;
+  let downloadService: FakeDownloadService;
+  let objectUrl: { create: ReturnType<typeof vi.fn>; revoke: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
+    localStorage.clear();
     audio = new FakeAudioElement();
     mediaSession = installMediaSession();
+    downloadService = new FakeDownloadService();
+    objectUrl = installObjectUrlSupport();
 
     TestBed.configureTestingModule({
-      providers: [{ provide: AUDIO_ELEMENT, useValue: audio }],
+      providers: [
+        { provide: AUDIO_ELEMENT, useValue: audio },
+        { provide: DownloadService, useValue: downloadService },
+      ],
     });
     service = TestBed.inject(AudioService);
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+    restoreObjectUrlSupport();
     restoreMediaSession();
+    localStorage.clear();
   });
 
   describe('Tests de caractérisation du comportement actuel', () => {
@@ -364,6 +431,150 @@ describe('AudioService', () => {
       expect(audio.pause).toHaveBeenCalled();
       // Nouveau comportement (B1) : le handler synchronise isPlaying$.
       expect(await firstValueFrom(service.isPlaying$)).toBe(false);
+    });
+  });
+
+  describe('Lecture hors ligne (B6)', () => {
+    it('should use a local Blob source when the downloaded preche exists in cache', async () => {
+      const blob = new Blob(['audio-a']);
+      downloadService.isDownloaded.mockReturnValue(true);
+      downloadService.getCachedAudio.mockResolvedValue({ status: 'found', blob });
+
+      service.playPreche(precheA);
+      await flushPromises();
+
+      expect(downloadService.getCachedAudio).toHaveBeenCalledWith(precheA);
+      expect(objectUrl.create).toHaveBeenCalledWith(blob);
+      expect(audio.src).toBe('blob:warate-1');
+      expect(audio.load).toHaveBeenCalledTimes(1);
+      expect(audio.play).toHaveBeenCalledTimes(1);
+      expect(objectUrl.revoke).not.toHaveBeenCalled();
+    });
+
+    it('should use the remote URL when the preche is not downloaded', () => {
+      downloadService.isDownloaded.mockReturnValue(false);
+
+      service.playPreche(precheA);
+
+      expect(downloadService.getCachedAudio).not.toHaveBeenCalled();
+      expect(objectUrl.create).not.toHaveBeenCalled();
+      expect(audio.src).toBe(precheA.audioUrl);
+    });
+
+    it('should fall back to remote and purge stale metadata when the cache entry is missing', async () => {
+      downloadService.isDownloaded.mockReturnValue(true);
+      downloadService.getCachedAudio.mockResolvedValue({ status: 'missing' });
+
+      service.playPreche(precheA);
+      await flushPromises();
+
+      expect(objectUrl.create).not.toHaveBeenCalled();
+      expect(audio.src).toBe(precheA.audioUrl);
+      expect(downloadService.removeDownload).toHaveBeenCalledWith(precheA);
+    });
+
+    it('should revoke the previous Blob URL when switching tracks', async () => {
+      downloadService.isDownloaded.mockImplementation((preche) => preche.id === precheA.id);
+      downloadService.getCachedAudio.mockResolvedValue({
+        status: 'found',
+        blob: new Blob(['audio-a']),
+      });
+
+      service.playPreche(precheA);
+      await flushPromises();
+      expect(audio.src).toBe('blob:warate-1');
+
+      service.playPreche(precheB);
+
+      expect(audio.src).toBe(precheB.audioUrl);
+      expect(objectUrl.revoke).toHaveBeenCalledTimes(1);
+      expect(objectUrl.revoke).toHaveBeenCalledWith('blob:warate-1');
+    });
+
+    it('should revoke the Blob URL on stop', async () => {
+      downloadService.isDownloaded.mockReturnValue(true);
+      downloadService.getCachedAudio.mockResolvedValue({
+        status: 'found',
+        blob: new Blob(['audio-a']),
+      });
+
+      service.playPreche(precheA);
+      await flushPromises();
+      expect(audio.src).toBe('blob:warate-1');
+
+      service.stop();
+
+      expect(audio.src).toBe('');
+      expect(objectUrl.revoke).toHaveBeenCalledTimes(1);
+      expect(objectUrl.revoke).toHaveBeenCalledWith('blob:warate-1');
+    });
+
+    it('should ignore a late local resolution from a previous track', async () => {
+      const lookupA = createDeferred<CachedAudioLookup>();
+      const lookupB = createDeferred<CachedAudioLookup>();
+
+      downloadService.isDownloaded.mockReturnValue(true);
+      downloadService.getCachedAudio.mockImplementation((preche) =>
+        preche.id === precheA.id ? lookupA.promise : lookupB.promise,
+      );
+
+      service.playPreche(precheA);
+      service.playPreche(precheB);
+
+      lookupB.resolve({ status: 'found', blob: new Blob(['audio-b']) });
+      await flushPromises();
+      const sourceB = audio.src;
+      expect(sourceB).toBe('blob:warate-1');
+
+      lookupA.resolve({ status: 'found', blob: new Blob(['audio-a']) });
+      await flushPromises();
+
+      expect(audio.src).toBe(sourceB);
+      expect(objectUrl.create).toHaveBeenCalledTimes(1);
+      expect(objectUrl.revoke).not.toHaveBeenCalled();
+    });
+
+    it('should not apply a late local resolution after stop', async () => {
+      const lookup = createDeferred<CachedAudioLookup>();
+      downloadService.isDownloaded.mockReturnValue(true);
+      downloadService.getCachedAudio.mockReturnValue(lookup.promise);
+
+      service.playPreche(precheA);
+      service.stop();
+
+      lookup.resolve({ status: 'found', blob: new Blob(['audio-a']) });
+      await flushPromises();
+
+      expect(audio.src).toBe('');
+      expect(objectUrl.create).not.toHaveBeenCalled();
+    });
+
+    it('should fall back to remote when the cache lookup fails', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      downloadService.isDownloaded.mockReturnValue(true);
+      downloadService.getCachedAudio.mockRejectedValue(new Error('cache failure'));
+
+      service.playPreche(precheA);
+      await flushPromises();
+
+      expect(objectUrl.create).not.toHaveBeenCalled();
+      expect(audio.src).toBe(precheA.audioUrl);
+      expect(consoleError).toHaveBeenCalled();
+    });
+
+    it('should fall back to remote when object URLs are unavailable', async () => {
+      Reflect.deleteProperty(URL, 'createObjectURL');
+      downloadService.isDownloaded.mockReturnValue(true);
+      downloadService.getCachedAudio.mockResolvedValue({
+        status: 'found',
+        blob: new Blob(['audio-a']),
+      });
+
+      service.playPreche(precheA);
+      await flushPromises();
+
+      expect(audio.src).toBe(precheA.audioUrl);
+      expect(audio.play).toHaveBeenCalled();
     });
   });
 

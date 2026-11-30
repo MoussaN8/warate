@@ -1,6 +1,7 @@
 import { inject, Injectable, InjectionToken } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
 import { Preche } from '../model/preche.model';
+import { CachedAudioLookup, DownloadService } from './download-service';
 
 export const AUDIO_ELEMENT = new InjectionToken<HTMLAudioElement>('AUDIO_ELEMENT', {
   providedIn: 'root',
@@ -12,6 +13,7 @@ export const AUDIO_ELEMENT = new InjectionToken<HTMLAudioElement>('AUDIO_ELEMENT
 })
 export class AudioService {
   private audio = inject(AUDIO_ELEMENT);
+  private downloadService = inject(DownloadService);
 
   /* l'objectif est de permettre aux autres composants d'être au courant
   de la nouvelle valeur par defaut le preche actuel vaut null si elle
@@ -52,6 +54,20 @@ export class AudioService {
    * avant stop() ou avant un changement de piste devient obsolète (B2/B4).
    */
   private mediaSessionId = 0;
+
+  /**
+   * Identifie la résolution de source courante. Une résolution asynchrone
+   * de cache issue d'une ancienne piste ne doit pas remplacer la source
+   * d'une piste plus récente (B6).
+   */
+  private sourceRequestId = 0;
+
+  /**
+   * URL Blob actuellement utilisée par l'élément audio. Elle doit être
+   * révoquée au changement de piste et à l'arrêt, jamais avant que le
+   * lecteur ne l'ait remplacée.
+   */
+  private currentBlobUrl: string | null = null;
 
   // Le constructeur est appelé une seule fois, lorsque le service est créé.
   constructor() {
@@ -115,18 +131,125 @@ export class AudioService {
       return;
     }
 
-    // Nouvelle piste : invalider les handlers de l'ancienne session média.
+    // Nouvelle piste : invalider les handlers et résolutions de l'ancienne piste.
     this.mediaSessionId++;
+    const sourceRequestId = ++this.sourceRequestId;
+    this.playRequestId++;
+
+    // Arrêter l'ancienne lecture sans fermer le mini-player.
+    if (current) {
+      this.audio.pause();
+      this.updatePlayingState(false);
+    }
 
     //lancer le nouveau preche
     this.currentPrecheSubject.next(preche);
-    this.audio.src = preche.audioUrl;
     this.resetProgress();
-    this.audio.load();
-    this.startPlayback();
 
     // Configurer la session média pour l'écran de verrouillage & arrière-plan
     this.setupMediaSession(preche);
+
+    // Une piste non téléchargée se lit directement depuis son URL distante.
+    if (!this.downloadService.isDownloaded(preche)) {
+      this.applySource(preche.audioUrl, false);
+      return;
+    }
+
+    // Une piste téléchargée n'est lue localement que si le fichier existe
+    // réellement dans Cache API ; sinon on retombe sur l'URL distante.
+    void this.startDownloadedPreche(preche, sourceRequestId);
+  }
+
+  /**
+   * Résout la source locale d'un prêche téléchargé (B6).
+   */
+  private async startDownloadedPreche(preche: Preche, sourceRequestId: number): Promise<void> {
+    let lookup: CachedAudioLookup;
+
+    try {
+      lookup = await this.downloadService.getCachedAudio(preche);
+    } catch (error) {
+      console.error('Erreur de résolution de la source locale :', error);
+      lookup = { status: 'unavailable' };
+    }
+
+    // Une piste plus récente a pris le relais : ne rien appliquer.
+    if (sourceRequestId !== this.sourceRequestId) {
+      return;
+    }
+
+    if (lookup.status === 'missing') {
+      // Les métadonnées locales sont obsolètes : ne pas prétendre que le
+      // fichier est disponible hors-ligne.
+      void this.downloadService.removeDownload(preche).catch((error) => {
+        console.error('Erreur de nettoyage du téléchargement obsolète :', error);
+      });
+      this.applySource(preche.audioUrl, false);
+      return;
+    }
+
+    if (lookup.status !== 'found') {
+      this.applySource(preche.audioUrl, false);
+      return;
+    }
+
+    const objectUrl = this.createObjectUrl(lookup.blob);
+
+    if (!objectUrl) {
+      this.applySource(preche.audioUrl, false);
+      return;
+    }
+
+    if (sourceRequestId !== this.sourceRequestId) {
+      this.revokeObjectUrl(objectUrl);
+      return;
+    }
+
+    this.applySource(objectUrl, true);
+  }
+
+  /**
+   * Applique une source audio et libère l'ancienne URL Blob une fois que
+   * l'élément ne l'utilise plus.
+   */
+  private applySource(url: string, isBlob: boolean): void {
+    const previousBlobUrl = this.currentBlobUrl;
+
+    this.currentBlobUrl = isBlob ? url : null;
+    this.audio.src = url;
+    this.audio.load();
+    this.startPlayback();
+
+    if (previousBlobUrl && previousBlobUrl !== url) {
+      this.revokeObjectUrl(previousBlobUrl);
+    }
+  }
+
+  private createObjectUrl(blob: Blob): string | null {
+    if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+      return null;
+    }
+
+    try {
+      return URL.createObjectURL(blob);
+    } catch (error) {
+      console.error('Erreur de création de la source audio locale :', error);
+      return null;
+    }
+  }
+
+  private revokeObjectUrl(url: string): void {
+    if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  private releaseCurrentBlobUrl(): void {
+    if (!this.currentBlobUrl) return;
+
+    const url = this.currentBlobUrl;
+    this.currentBlobUrl = null;
+    this.revokeObjectUrl(url);
   }
 
   /**
@@ -222,16 +345,20 @@ export class AudioService {
     return this.currentPrecheSubject.value;
   }
 
-  //arrêter l'audio et nettoyer complètement le lecteur (B2)
+  //arrêter l'audio et nettoyer complètement le lecteur (B2/B6)
   stop(): void {
-    // Invalider toute promesse de lecture et tout handler média en cours.
+    // Invalider toute promesse de lecture, résolution locale et handler média.
     this.playRequestId++;
     this.mediaSessionId++;
+    this.sourceRequestId++;
 
     this.audio.pause();
     this.audio.removeAttribute('src');
     this.audio.load();
     this.audio.currentTime = 0;
+
+    // L'élément ne référence plus l'URL Blob : elle peut être libérée.
+    this.releaseCurrentBlobUrl();
 
     this.currentPrecheSubject.next(null); // Réinitialise le prêche en cours (ferme le mini-player)
     this.isPlayingSubject.next(false);
