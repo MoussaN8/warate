@@ -1,8 +1,6 @@
 import { inject, Injectable, InjectionToken } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
-import { AudioTrack } from '../model/audio-track.model';
-import { Preche } from '../model/preche.model';
-import { toAudioTrack } from '../audio/adapters/preche.adapter';
+import { AudioLibrary, AudioTrack, audioTrackKey } from '../model/audio-track.model';
 import { AudioOfflineLookup, AudioOfflineSource } from '../audio/audio-offline-source';
 import { AudioOfflineSources } from '../audio/audio-offline-sources';
 
@@ -21,8 +19,8 @@ export interface AudioError {
   code: AudioErrorCode;
   /** Message utilisateur, en français, sans détail technique. */
   message: string;
-  /** Identifiant de la piste concernée, pour ignorer une erreur obsolète. */
-  precheId: string | null;
+  /** Identité de la piste concernée (`library:id`), pour ignorer une erreur obsolète. */
+  trackKey: string | null;
   /** Indique si une nouvelle tentative a un sens. */
   canRetry: boolean;
 }
@@ -35,10 +33,10 @@ export class AudioService {
   private offlineSources = inject(AudioOfflineSources);
 
   /* l'objectif est de permettre aux autres composants d'être au courant
-  de la nouvelle valeur par defaut le preche actuel vaut null si elle
-  contient une vleur elle peut lire modifier ou next sur un audio
+  de la nouvelle valeur par defaut la piste actuelle vaut null si elle
+  contient une valeur elle peut lire modifier ou next sur un audio
   */
-  private currentPrecheSubject = new BehaviorSubject<Preche | null>(null);
+  private currentTrackSubject = new BehaviorSubject<AudioTrack | null>(null);
 
   /*asObservable() crée une vue en lecture seule du BehaviorSubject
   on crée une fenêtre vers cette boîte. Depuis cette fenêtre, on peut seulement regarder.
@@ -49,7 +47,7 @@ export class AudioService {
    juste pour consulter
 
   */
-  currentPreche$ = this.currentPrecheSubject.asObservable();
+  currentTrack$ = this.currentTrackSubject.asObservable();
 
   // savoir si audio est en cours de lecture ou pas
   private isPlayingSubject = new BehaviorSubject<boolean>(false);
@@ -159,14 +157,14 @@ export class AudioService {
     // courante, donc elle ne concerne pas la piste affichée (B7).
     if (mediaError === this.staleMediaError) return;
 
-    const current = this.currentPrecheSubject.value;
+    const current = this.currentTrackSubject.value;
     if (!current) return;
 
     // Pendant une résolution locale asynchrone, l'ancienne source peut
     // encore émettre un événement : il ne concerne pas la piste courante.
     if (this.isResolvingSource) return;
 
-    const audioError = this.mapMediaError(mediaError, current.id);
+    const audioError = this.mapMediaError(mediaError, audioTrackKey(current));
 
     // Un abandon (code 1) accompagne une pause ou un changement de source :
     // il ne doit pas produire de message utilisateur.
@@ -184,36 +182,36 @@ export class AudioService {
    * Convertit un code `MediaError` en erreur utilisateur (B7).
    * Retourne `null` pour les erreurs volontaires à ignorer.
    */
-  private mapMediaError(error: MediaError, precheId: string): AudioError | null {
+  private mapMediaError(error: MediaError, trackKey: string): AudioError | null {
     switch (error.code) {
       case 1: // MEDIA_ERR_ABORTED
         return null;
       case 2: // MEDIA_ERR_NETWORK
         return {
           code: 'network',
-          message: 'Impossible de charger ce prêche. Vérifiez votre connexion puis réessayez.',
-          precheId,
+          message: 'Impossible de charger cet audio. Vérifiez votre connexion puis réessayez.',
+          trackKey,
           canRetry: true,
         };
       case 3: // MEDIA_ERR_DECODE
         return {
           code: 'decode',
           message: 'Ce fichier audio est illisible ou endommagé.',
-          precheId,
+          trackKey,
           canRetry: false,
         };
       case 4: // MEDIA_ERR_SRC_NOT_SUPPORTED
         return {
           code: 'unsupported',
           message: "Ce format audio n'est pas pris en charge par votre navigateur.",
-          precheId,
+          trackKey,
           canRetry: false,
         };
       default:
         return {
           code: 'unknown',
-          message: 'La lecture de ce prêche a échoué. Réessayez dans un instant.',
-          precheId,
+          message: 'La lecture de cet audio a échoué. Réessayez dans un instant.',
+          trackKey,
           canRetry: true,
         };
     }
@@ -223,7 +221,7 @@ export class AudioService {
    * Convertit un rejet de `play()` en erreur utilisateur (B7).
    * Le nom de l'exception est utilisé, jamais son message brut.
    */
-  private mapPlaybackError(error: unknown, precheId: string | null): AudioError | null {
+  private mapPlaybackError(error: unknown, trackKey: string | null): AudioError | null {
     const name = (error as { name?: string } | null)?.name;
 
     switch (name) {
@@ -231,21 +229,21 @@ export class AudioService {
         return {
           code: 'autoplay',
           message: 'La lecture a été bloquée par le navigateur. Appuyez sur Réessayer.',
-          precheId,
+          trackKey,
           canRetry: true,
         };
       case 'NotSupportedError':
         return {
           code: 'unsupported',
           message: "Ce format audio n'est pas pris en charge par votre navigateur.",
-          precheId,
+          trackKey,
           canRetry: false,
         };
       case 'NotReadableError':
         return {
           code: 'decode',
           message: 'Ce fichier audio est illisible ou endommagé.',
-          precheId,
+          trackKey,
           canRetry: false,
         };
       case 'AbortError':
@@ -254,8 +252,8 @@ export class AudioService {
       default:
         return {
           code: 'unknown',
-          message: 'La lecture de ce prêche a échoué. Réessayez dans un instant.',
-          precheId,
+          message: 'La lecture de cet audio a échoué. Réessayez dans un instant.',
+          trackKey,
           canRetry: true,
         };
     }
@@ -267,11 +265,7 @@ export class AudioService {
   private reportError(error: AudioError): void {
     const current = this.errorSubject.value;
 
-    if (
-      current &&
-      current.code === error.code &&
-      current.precheId === error.precheId
-    ) {
+    if (current && current.code === error.code && current.trackKey === error.trackKey) {
       return;
     }
 
@@ -304,13 +298,10 @@ export class AudioService {
     this.currentTimeSubject.next(target);
   }
 
-  //lancer un preche
-  playPreche(preche: Preche): void {
-    // on recupere le preche actuel
-    const current = this.currentPrecheSubject.value;
-
-    // on vérifie si le user a cliqué sur le même audio si oui on met l'audio en pause
-    if (current?.id === preche?.id) {
+  // Lancer une piste générique.
+  playTrack(track: AudioTrack): void {
+    // Un clic sur la piste déjà courante met la lecture en pause (ou la reprend).
+    if (this.isCurrentTrack(track)) {
       this.togglePlayPause();
       return;
     }
@@ -321,28 +312,27 @@ export class AudioService {
     this.playRequestId++;
 
     // Arrêter l'ancienne lecture sans fermer le mini-player.
-    if (current) {
+    if (this.currentTrackSubject.value) {
       this.audio.pause();
       this.updatePlayingState(false);
     }
 
-    //lancer le nouveau preche
-    this.currentPrecheSubject.next(preche);
+    // Lancer la nouvelle piste.
+    this.currentTrackSubject.next(track);
     this.resetProgress();
     // Une nouvelle piste repart d'un état sain (B7).
     this.clearError();
 
     // Configurer la session média pour l'écran de verrouillage & arrière-plan
-    this.setupMediaSession(preche);
+    this.setupMediaSession(track);
 
-    const track = toAudioTrack(preche);
     const source = this.resolveOfflineSource(track.library);
 
     // Aucune source hors ligne pour cette bibliothèque, ou piste non
     // téléchargée : lecture directe depuis l'URL distante.
     if (!source || !this.isTrackDownloaded(source, track)) {
       this.isResolvingSource = false;
-      this.applySource(preche.audioUrl, false);
+      this.applySource(track.audioUrl, false);
       return;
     }
 
@@ -350,7 +340,7 @@ export class AudioService {
     // réellement dans le cache de sa bibliothèque ; sinon on retombe sur
     // l'URL distante.
     this.isResolvingSource = true;
-    void this.startLocalSource(preche, track, sourceRequestId, source);
+    void this.startLocalSource(track, sourceRequestId, source);
   }
 
   /**
@@ -392,7 +382,6 @@ export class AudioService {
    * Résout la source locale d'une piste téléchargée (B6 / Phase 3C).
    */
   private async startLocalSource(
-    preche: Preche,
     track: AudioTrack,
     sourceRequestId: number,
     source: AudioOfflineSource,
@@ -415,19 +404,19 @@ export class AudioService {
       // Les métadonnées locales sont obsolètes : ne pas prétendre que le
       // fichier est disponible hors-ligne.
       this.removeStaleDownload(source, track);
-      this.applySource(preche.audioUrl, false);
+      this.applySource(track.audioUrl, false);
       return;
     }
 
     if (lookup.status !== 'found') {
-      this.applySource(preche.audioUrl, false);
+      this.applySource(track.audioUrl, false);
       return;
     }
 
     const objectUrl = this.createObjectUrl(lookup.blob);
 
     if (!objectUrl) {
-      this.applySource(preche.audioUrl, false);
+      this.applySource(track.audioUrl, false);
       return;
     }
 
@@ -534,8 +523,8 @@ export class AudioService {
     console.error('Erreur lecture audio:', error);
     this.updatePlayingState(false);
 
-    const current = this.currentPrecheSubject.value;
-    const mapped = this.mapPlaybackError(error, current?.id ?? null);
+    const current = this.currentTrackSubject.value;
+    const mapped = this.mapPlaybackError(error, current ? audioTrackKey(current) : null);
 
     // `AbortError` et assimilés : interruption volontaire, aucun message.
     if (!mapped) return;
@@ -551,18 +540,23 @@ export class AudioService {
     this.updatePlayingState(false);
   }
 
-  private setupMediaSession(preche: Preche): void {
+  private setupMediaSession(track: AudioTrack): void {
     if (!('mediaSession' in navigator)) return;
 
     const mediaSessionId = this.mediaSessionId;
 
     navigator.mediaSession.metadata = new MediaMetadata({
-      title: preche.titre,
-      artist: preche.oustaz,
-      album: 'Waraté',
+      title: track.titre,
+      artist: track.interprete ?? '',
+      album: this.mediaSessionAlbum(track.library),
       artwork: [
-        { src: preche.imageUrl || 'assets/icons/icon-512x512.png', sizes: '512x512', type: 'image/png' }
-      ]
+        {
+          src: track.imageUrl || '/logo.png',
+          // Dimensions réelles de public/logo.png (1248 × 864, PNG RGBA).
+          sizes: '1248x864',
+          type: 'image/png',
+        },
+      ],
     });
 
     // Les handlers passent par le service afin de synchroniser isPlaying$ (B1).
@@ -576,6 +570,18 @@ export class AudioService {
       if (mediaSessionId !== this.mediaSessionId) return;
       this.pausePlayback();
     });
+  }
+
+  /** Album Media Session associé à la bibliothèque de la piste. */
+  private mediaSessionAlbum(library: AudioLibrary): string {
+    switch (library) {
+      case 'preches':
+        return 'Prêches';
+      case 'khassidas':
+        return 'Khassidas';
+      case 'taissir':
+        return 'Taissir';
+    }
   }
 
   togglePlayPause(): void {
@@ -609,13 +615,13 @@ export class AudioService {
    * n'est effectuée (pas de load(), pas de play(), pas de nettoyage).
    */
   retry(): void {
-    const current = this.currentPrecheSubject.value;
+    const current = this.currentTrackSubject.value;
     const error = this.errorSubject.value;
 
     if (!current) return;
     if (!this.audio.src) return;
     if (!error || !error.canRetry) return;
-    if (error.precheId !== null && error.precheId !== current.id) return;
+    if (error.trackKey !== null && error.trackKey !== audioTrackKey(current)) return;
 
     this.clearError();
     this.resetProgress();
@@ -623,8 +629,15 @@ export class AudioService {
     this.startPlayback();
   }
 
-  getCurrentpreche(): Preche | null {
-    return this.currentPrecheSubject.value;
+  /** Piste actuellement chargée, ou `null` si le lecteur est fermé. */
+  getCurrentTrack(): AudioTrack | null {
+    return this.currentTrackSubject.value;
+  }
+
+  /** Indique si la piste est la piste courante, via son identité composite. */
+  isCurrentTrack(track: AudioTrack): boolean {
+    const current = this.currentTrackSubject.value;
+    return current !== null && audioTrackKey(current) === audioTrackKey(track);
   }
 
   //arrêter l'audio et nettoyer complètement le lecteur (B2/B6)
@@ -642,7 +655,7 @@ export class AudioService {
     // L'élément ne référence plus l'URL Blob : elle peut être libérée.
     this.releaseCurrentBlobUrl();
 
-    this.currentPrecheSubject.next(null); // Réinitialise le prêche en cours (ferme le mini-player)
+    this.currentTrackSubject.next(null); // Réinitialise la piste en cours (ferme le mini-player)
     this.isPlayingSubject.next(false);
     this.currentTimeSubject.next(0);
     this.durationSubject.next(0);

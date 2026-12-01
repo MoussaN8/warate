@@ -1,7 +1,7 @@
 import { Component, inject, model, OnInit } from '@angular/core';
 import { Preche } from '../model/preche.model';
 import { PrecheService } from '../services/preche';
-import { AudioService } from '../services/audio';
+import { PrechePlayer } from '../audio/preche-player';
 import { FormsModule } from '@angular/forms';
 @Component({
   selector: 'app-search-component',
@@ -11,7 +11,7 @@ import { FormsModule } from '@angular/forms';
 })
 export class SearchComponent implements OnInit {
   private precheService = inject(PrecheService);
-  public audioService = inject(AudioService);
+  private prechePlayer = inject(PrechePlayer);
 
   // Données
   allPreches: Preche[] = []; // Source originale (non modifiée)
@@ -66,7 +66,7 @@ export class SearchComponent implements OnInit {
     this.applyFilter();
   }
 
-  playPreche(preche: Preche): void {
-    this.audioService.playPreche(preche);
+  play(preche: Preche): void {
+    this.prechePlayer.play(preche);
   }
 }

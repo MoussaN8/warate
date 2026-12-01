@@ -1,8 +1,10 @@
+import { AsyncPipe } from '@angular/common';
 import { Component, inject } from '@angular/core';
+
+import { TrackActions, TrackActionsRegistry } from '../../audio/track-actions';
+import { AudioTrack, audioTrackKey } from '../../model/audio-track.model';
 import { AudioService } from '../../services/audio';
-import { AsyncPipe, CommonModule } from '@angular/common';
-import { FavorisService } from '../../services/favoris';
-import { DownloadService } from '../../services/download-service';
+
 @Component({
   selector: 'app-mini-player',
   imports: [AsyncPipe],
@@ -11,13 +13,27 @@ import { DownloadService } from '../../services/download-service';
 })
 export class MiniPlayerComponent {
   public audioService = inject(AudioService);
-  public favorisService = inject(FavorisService)
-  public downloadService = inject(DownloadService)
-  isFavorite: boolean = false;
+  private readonly trackActions = inject(TrackActionsRegistry);
 
-  toggleFavorite(): void {
-    this.isFavorite = !this.isFavorite;
-    
+  /** Actions disponibles pour la bibliothèque, ou `null` si elle n'en fournit pas. */
+  actionsFor(library: AudioTrack['library']): TrackActions | null {
+    return this.trackActions.for(library);
+  }
+
+  /** Identité composite de la piste, pour rattacher une erreur à la bonne piste. */
+  trackKey(track: AudioTrack): string {
+    return audioTrackKey(track);
+  }
+
+  /** Lance un téléchargement sans laisser de rejet non géré. */
+  download(actions: TrackActions, track: AudioTrack): void {
+    try {
+      void actions.download(track).catch((error) => {
+        console.error('Erreur de téléchargement :', error);
+      });
+    } catch (error) {
+      console.error('Erreur de téléchargement :', error);
+    }
   }
 
   //on formate le temps
