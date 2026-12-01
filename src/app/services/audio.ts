@@ -1,7 +1,10 @@
 import { inject, Injectable, InjectionToken } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
+import { AudioTrack } from '../model/audio-track.model';
 import { Preche } from '../model/preche.model';
-import { CachedAudioLookup, DownloadService } from './download-service';
+import { toAudioTrack } from '../audio/adapters/preche.adapter';
+import { AudioOfflineLookup, AudioOfflineSource } from '../audio/audio-offline-source';
+import { AudioOfflineSources } from '../audio/audio-offline-sources';
 
 export const AUDIO_ELEMENT = new InjectionToken<HTMLAudioElement>('AUDIO_ELEMENT', {
   providedIn: 'root',
@@ -29,7 +32,7 @@ export interface AudioError {
 })
 export class AudioService {
   private audio = inject(AUDIO_ELEMENT);
-  private downloadService = inject(DownloadService);
+  private offlineSources = inject(AudioOfflineSources);
 
   /* l'objectif est de permettre aux autres composants d'être au courant
   de la nouvelle valeur par defaut le preche actuel vaut null si elle
@@ -332,27 +335,72 @@ export class AudioService {
     // Configurer la session média pour l'écran de verrouillage & arrière-plan
     this.setupMediaSession(preche);
 
-    // Une piste non téléchargée se lit directement depuis son URL distante.
-    if (!this.downloadService.isDownloaded(preche)) {
+    const track = toAudioTrack(preche);
+    const source = this.resolveOfflineSource(track.library);
+
+    // Aucune source hors ligne pour cette bibliothèque, ou piste non
+    // téléchargée : lecture directe depuis l'URL distante.
+    if (!source || !this.isTrackDownloaded(source, track)) {
       this.isResolvingSource = false;
       this.applySource(preche.audioUrl, false);
       return;
     }
 
     // Une piste téléchargée n'est lue localement que si le fichier existe
-    // réellement dans Cache API ; sinon on retombe sur l'URL distante.
+    // réellement dans le cache de sa bibliothèque ; sinon on retombe sur
+    // l'URL distante.
     this.isResolvingSource = true;
-    void this.startDownloadedPreche(preche, sourceRequestId);
+    void this.startLocalSource(preche, track, sourceRequestId, source);
   }
 
   /**
-   * Résout la source locale d'un prêche téléchargé (B6).
+   * Résout la source hors ligne d'une bibliothèque (Phase 3C).
+   * `null` signifie que la bibliothèque n'a pas encore de lecture hors ligne.
    */
-  private async startDownloadedPreche(preche: Preche, sourceRequestId: number): Promise<void> {
-    let lookup: CachedAudioLookup;
+  private resolveOfflineSource(library: AudioTrack['library']): AudioOfflineSource | null {
+    return this.offlineSources.for(library);
+  }
+
+  /**
+   * Vérifie si la piste est annoncée comme téléchargée.
+   * Une erreur de la source ne doit jamais bloquer la lecture distante.
+   */
+  private isTrackDownloaded(source: AudioOfflineSource, track: AudioTrack): boolean {
+    try {
+      return source.isDownloaded(track);
+    } catch (error) {
+      console.error('Erreur de vérification du téléchargement :', error);
+      return false;
+    }
+  }
+
+  /**
+   * Retire les métadonnées d'un téléchargement obsolète, sans jamais
+   * interrompre la lecture distante en cours.
+   */
+  private removeStaleDownload(source: AudioOfflineSource, track: AudioTrack): void {
+    try {
+      void source.removeStaleDownload(track).catch((error) => {
+        console.error('Erreur de nettoyage du téléchargement obsolète :', error);
+      });
+    } catch (error) {
+      console.error('Erreur de nettoyage du téléchargement obsolète :', error);
+    }
+  }
+
+  /**
+   * Résout la source locale d'une piste téléchargée (B6 / Phase 3C).
+   */
+  private async startLocalSource(
+    preche: Preche,
+    track: AudioTrack,
+    sourceRequestId: number,
+    source: AudioOfflineSource,
+  ): Promise<void> {
+    let lookup: AudioOfflineLookup;
 
     try {
-      lookup = await this.downloadService.getCachedAudio(preche);
+      lookup = await source.getCachedAudio(track);
     } catch (error) {
       console.error('Erreur de résolution de la source locale :', error);
       lookup = { status: 'unavailable' };
@@ -366,9 +414,7 @@ export class AudioService {
     if (lookup.status === 'missing') {
       // Les métadonnées locales sont obsolètes : ne pas prétendre que le
       // fichier est disponible hors-ligne.
-      void this.downloadService.removeDownload(preche).catch((error) => {
-        console.error('Erreur de nettoyage du téléchargement obsolète :', error);
-      });
+      this.removeStaleDownload(source, track);
       this.applySource(preche.audioUrl, false);
       return;
     }

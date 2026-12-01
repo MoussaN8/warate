@@ -2,6 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 
 import { Preche } from '../model/preche.model';
+import { AudioOfflineLookup, AudioOfflineSource } from '../audio/audio-offline-source';
+import { AudioOfflineSources } from '../audio/audio-offline-sources';
 import { AUDIO_ELEMENT, AudioError, AudioService } from './audio';
 import { CachedAudioLookup, DownloadService } from './download-service';
 
@@ -443,7 +445,9 @@ describe('AudioService', () => {
       service.playPreche(precheA);
       await flushPromises();
 
-      expect(downloadService.getCachedAudio).toHaveBeenCalledWith(precheA);
+      expect(downloadService.getCachedAudio).toHaveBeenCalledWith(
+        expect.objectContaining({ id: precheA.id, audioUrl: precheA.audioUrl }),
+      );
       expect(objectUrl.create).toHaveBeenCalledWith(blob);
       expect(audio.src).toBe('blob:warate-1');
       expect(audio.load).toHaveBeenCalledTimes(1);
@@ -470,7 +474,9 @@ describe('AudioService', () => {
 
       expect(objectUrl.create).not.toHaveBeenCalled();
       expect(audio.src).toBe(precheA.audioUrl);
-      expect(downloadService.removeDownload).toHaveBeenCalledWith(precheA);
+      expect(downloadService.removeDownload).toHaveBeenCalledWith(
+        expect.objectContaining({ id: precheA.id, audioUrl: precheA.audioUrl }),
+      );
     });
 
     it('should revoke the previous Blob URL when switching tracks', async () => {
@@ -1233,5 +1239,120 @@ describe('AudioService', () => {
         expect(audio.pause).toHaveBeenCalledTimes(1);
       });
     });
+  });
+});
+
+describe('AudioService — sources hors ligne génériques (Phase 3C)', () => {
+  let service: AudioService;
+  let audio: FakeAudioElement;
+  let objectUrl: { create: ReturnType<typeof vi.fn>; revoke: ReturnType<typeof vi.fn> };
+  let offlineSources: { for: ReturnType<typeof vi.fn> };
+
+  function createSource(overrides: Partial<AudioOfflineSource> = {}): AudioOfflineSource {
+    return {
+      library: 'preches',
+      supports: () => true,
+      isDownloaded: () => false,
+      getCachedAudio: async () => ({ status: 'unavailable' }),
+      removeStaleDownload: async () => undefined,
+      ...overrides,
+    };
+  }
+
+  beforeEach(() => {
+    localStorage.clear();
+    audio = new FakeAudioElement();
+    installMediaSession();
+    objectUrl = installObjectUrlSupport();
+    offlineSources = { for: vi.fn(() => null) };
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AUDIO_ELEMENT, useValue: audio },
+        { provide: AudioOfflineSources, useValue: offlineSources },
+      ],
+    });
+    service = TestBed.inject(AudioService);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    restoreObjectUrlSupport();
+    restoreMediaSession();
+    localStorage.clear();
+  });
+
+  it('should use the remote URL when the library has no offline source', () => {
+    service.playPreche(precheA);
+
+    expect(offlineSources.for).toHaveBeenCalledWith('preches');
+    expect(objectUrl.create).not.toHaveBeenCalled();
+    expect(audio.src).toBe(precheA.audioUrl);
+  });
+
+  it('should use the remote URL when the download check throws', () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const getCachedAudio = vi.fn(async (): Promise<AudioOfflineLookup> => ({
+      status: 'unavailable',
+    }));
+
+    offlineSources.for.mockReturnValue(
+      createSource({
+        isDownloaded: () => {
+          throw new Error('storage failure');
+        },
+        getCachedAudio,
+      }),
+    );
+
+    service.playPreche(precheA);
+
+    expect(getCachedAudio).not.toHaveBeenCalled();
+    expect(audio.src).toBe(precheA.audioUrl);
+    expect(consoleError).toHaveBeenCalled();
+  });
+
+  it('should fall back to remote when stale download removal rejects', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const getCachedAudio = vi.fn(async (): Promise<AudioOfflineLookup> => ({ status: 'missing' }));
+    const removeStaleDownload = vi.fn(async (): Promise<void> => {
+      throw new Error('remove failure');
+    });
+
+    offlineSources.for.mockReturnValue(
+      createSource({
+        isDownloaded: () => true,
+        getCachedAudio,
+        removeStaleDownload,
+      }),
+    );
+
+    service.playPreche(precheA);
+    await flushPromises();
+
+    expect(getCachedAudio).toHaveBeenCalledWith(
+      expect.objectContaining({ library: 'preches', id: precheA.id }),
+    );
+    expect(removeStaleDownload).toHaveBeenCalledTimes(1);
+    expect(objectUrl.create).not.toHaveBeenCalled();
+    expect(audio.src).toBe(precheA.audioUrl);
+    expect(consoleError).toHaveBeenCalled();
+  });
+
+  it('should play a local Blob when the offline source returns it', async () => {
+    const blob = new Blob(['audio-a']);
+
+    offlineSources.for.mockReturnValue(
+      createSource({
+        isDownloaded: () => true,
+        getCachedAudio: async () => ({ status: 'found', blob }),
+      }),
+    );
+
+    service.playPreche(precheA);
+    await flushPromises();
+
+    expect(objectUrl.create).toHaveBeenCalledWith(blob);
+    expect(audio.src).toBe('blob:warate-1');
   });
 });

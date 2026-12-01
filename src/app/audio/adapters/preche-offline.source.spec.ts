@@ -127,6 +127,56 @@ describe('PrecheOfflineSource', () => {
     });
   });
 
+  describe('download state', () => {
+    it('should delegate isDownloaded to DownloadService with the track identity', () => {
+      downloadService.isDownloaded.mockReturnValueOnce(true);
+
+      expect(source.isDownloaded(track)).toBe(true);
+
+      const lookupKey = downloadService.isDownloaded.mock.calls[0]?.[0];
+      expect(lookupKey?.id).toBe(track.id);
+      expect(lookupKey?.audioUrl).toBe(track.audioUrl);
+    });
+
+    it.each(['khassidas', 'taissir'] as const)(
+      'should report false without touching the preches cache for %s tracks',
+      (library) => {
+        const foreignTrack: AudioTrack = { ...track, library };
+
+        expect(source.isDownloaded(foreignTrack)).toBe(false);
+        expect(downloadService.isDownloaded).not.toHaveBeenCalled();
+      },
+    );
+
+    it('should delegate removeStaleDownload and return its promise', () => {
+      const pending = Promise.resolve();
+      downloadService.removeDownload.mockReturnValueOnce(pending);
+
+      const result = source.removeStaleDownload(track);
+
+      expect(result).toBe(pending);
+      const lookupKey = downloadService.removeDownload.mock.calls[0]?.[0];
+      expect(lookupKey?.id).toBe(track.id);
+      expect(lookupKey?.audioUrl).toBe(track.audioUrl);
+    });
+
+    it('should propagate a removal failure to the caller', async () => {
+      downloadService.removeDownload.mockRejectedValueOnce(new Error('remove failed'));
+
+      await expect(source.removeStaleDownload(track)).rejects.toThrow('remove failed');
+    });
+
+    it.each(['khassidas', 'taissir'] as const)(
+      'should not remove anything for %s tracks',
+      async (library) => {
+        const foreignTrack: AudioTrack = { ...track, library };
+
+        await expect(source.removeStaleDownload(foreignTrack)).resolves.toBeUndefined();
+        expect(downloadService.removeDownload).not.toHaveBeenCalled();
+      },
+    );
+  });
+
   describe('unexpected failures', () => {
     it('should resolve to unavailable instead of rejecting when the cache read throws', async () => {
       const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);

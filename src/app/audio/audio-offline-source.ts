@@ -13,9 +13,7 @@ import { AudioLibrary, AudioTrack } from '../model/audio-track.model';
  * générique ne dépend ni de `Preche` ni de `DownloadService`.
  */
 export type AudioOfflineLookup =
-  | { status: 'found'; blob: Blob }
-  | { status: 'missing' }
-  | { status: 'unavailable' };
+  { status: 'found'; blob: Blob } | { status: 'missing' } | { status: 'unavailable' };
 
 /**
  * Source audio hors ligne d'une bibliothèque.
@@ -27,10 +25,14 @@ export type AudioOfflineLookup =
  * Règles du contrat :
  * - `getCachedAudio()` ne doit jamais rejeter : toute erreur inattendue est
  *   convertie en `{ status: 'unavailable' }` ;
+ * - `isDownloaded()` est synchrone et ne fait aucune I/O : il reflète l'état
+ *   connu des métadonnées, pas la présence réelle du fichier ;
+ * - `removeStaleDownload()` peut rejeter : le lecteur doit ignorer son échec
+ *   et poursuivre avec l'URL distante ;
  * - une piste non prise en charge par la source ne doit jamais être cherchée
- *   dans un cache qui ne lui appartient pas ;
- * - l'implémentation ne doit ni télécharger, ni supprimer, ni modifier les
- *   métadonnées : elle se contente de lire.
+ *   dans un cache qui ne lui appartient pas, ni être signalée comme
+ *   téléchargement manquant ;
+ * - l'implémentation ne doit ni télécharger, ni modifier les métadonnées.
  */
 export interface AudioOfflineSource {
   /** Bibliothèque servie par cette source. */
@@ -39,6 +41,16 @@ export interface AudioOfflineSource {
   /** Indique si la source prend en charge la piste. */
   supports(track: Pick<AudioTrack, 'library'>): boolean;
 
+  /** Indique si la piste est annoncée comme téléchargée. */
+  isDownloaded(track: AudioTrack): boolean;
+
   /** Lit le média local de la piste, sans jamais rejeter. */
   getCachedAudio(track: AudioTrack): Promise<AudioOfflineLookup>;
+
+  /**
+   * Retire les métadonnées obsolètes d'un téléchargement dont le fichier a
+   * disparu du cache. Peut rejeter : l'appelant ne doit pas bloquer la
+   * lecture distante pour autant.
+   */
+  removeStaleDownload(track: AudioTrack): Promise<void>;
 }
