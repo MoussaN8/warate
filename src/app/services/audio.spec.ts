@@ -304,6 +304,12 @@ describe('AudioService', () => {
       expect(await firstValueFrom(service.isPlaying$)).toBe(false);
     });
 
+    it('should use the track artwork without guessing its size or type', () => {
+      service.playTrack(trackA);
+
+      expect(mediaSession.metadata?.artwork).toEqual([{ src: trackA.imageUrl }]);
+    });
+
     it('should use /logo.png as Media Session artwork fallback', () => {
       service.playTrack({ ...trackA, imageUrl: undefined });
 
@@ -814,6 +820,49 @@ describe('AudioService', () => {
 
       expect(audio.currentTime).toBe(120);
     });
+
+    it('[B5] should clamp a negative seek to 0 when the duration is known', async () => {
+      audio.duration = 120;
+
+      service.seekTo(-5);
+
+      expect(audio.currentTime).toBe(0);
+      expect(await firstValueFrom(service.currentTime$)).toBe(0);
+    });
+
+    it('[B5] should clamp a negative seek to 0 when the duration is unknown', async () => {
+      audio.duration = Number.NaN;
+
+      service.seekTo(-5);
+
+      expect(audio.currentTime).toBe(0);
+      expect(await firstValueFrom(service.currentTime$)).toBe(0);
+    });
+
+    it.each([0, Number.NaN, Infinity])(
+      '[B5] should accept a positive seek when the duration is unknown (%s)',
+      async (duration) => {
+        audio.duration = duration;
+
+        service.seekTo(42);
+
+        expect(audio.currentTime).toBe(42);
+        expect(await firstValueFrom(service.currentTime$)).toBe(42);
+      },
+    );
+
+    it.each([Number.NaN, Infinity, -Infinity])(
+      '[B5] should ignore a non-finite seek (%s) without changing the position',
+      async (value) => {
+        audio.currentTime = 30;
+        audio.emit('timeupdate');
+
+        service.seekTo(value);
+
+        expect(audio.currentTime).toBe(30);
+        expect(await firstValueFrom(service.currentTime$)).toBe(30);
+      },
+    );
   });
 
   describe('Gestion des erreurs audio (B7)', () => {

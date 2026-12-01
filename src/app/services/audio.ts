@@ -287,12 +287,18 @@ export class AudioService {
 
   // utile pour le clic sur la barre de progression
   seekTo(seconds: number): void {
-    // Refuser les valeurs non finies (NaN, Infinity) (B5).
+    // Refuser les valeurs non finies (NaN, Infinity, -Infinity) sans modifier
+    // la position courante ni lever d'exception (B5).
     if (!Number.isFinite(seconds)) return;
 
+    // Une position négative est ramenée au début du média (B5).
+    const position = Math.max(seconds, 0);
+
+    // Durée connue : ne jamais dépasser la fin du média. Durée inconnue
+    // (0, NaN ou non finie) : accepter la position positive demandée.
     const duration = this.audio.duration;
-    const max = Number.isFinite(duration) && duration > 0 ? duration : seconds;
-    const target = Math.min(Math.max(seconds, 0), max);
+    const target =
+      Number.isFinite(duration) && duration > 0 ? Math.min(position, duration) : position;
 
     this.audio.currentTime = target;
     this.currentTimeSubject.next(target);
@@ -549,14 +555,12 @@ export class AudioService {
       title: track.titre,
       artist: track.interprete ?? '',
       album: this.mediaSessionAlbum(track.library),
-      artwork: [
-        {
-          src: track.imageUrl || '/logo.png',
-          // Dimensions réelles de public/logo.png (1248 × 864, PNG RGBA).
-          sizes: '1248x864',
-          type: 'image/png',
-        },
-      ],
+      // Image distante : ne pas inventer ses dimensions ni son type.
+      // Pochette de secours : dimensions réelles de public/logo.png
+      // (1248 × 864, PNG RGBA).
+      artwork: track.imageUrl
+        ? [{ src: track.imageUrl }]
+        : [{ src: '/logo.png', sizes: '1248x864', type: 'image/png' }],
     });
 
     // Les handlers passent par le service afin de synchroniser isPlaying$ (B1).
