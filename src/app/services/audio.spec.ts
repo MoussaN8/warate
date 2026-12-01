@@ -2,6 +2,10 @@ import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 
 import { Preche } from '../model/preche.model';
+import { AudioTrack, audioTrackKey } from '../model/audio-track.model';
+import { toAudioTrack } from '../audio/adapters/preche.adapter';
+import { AudioOfflineLookup, AudioOfflineSource } from '../audio/audio-offline-source';
+import { AudioOfflineSources } from '../audio/audio-offline-sources';
 import { AUDIO_ELEMENT, AudioError, AudioService } from './audio';
 import { CachedAudioLookup, DownloadService } from './download-service';
 
@@ -151,9 +155,9 @@ function restoreMediaSession(): void {
 class FakeDownloadService {
   isDownloaded = vi.fn((_preche: Preche): boolean => false);
 
-  getCachedAudio = vi.fn(
-    async (_preche: Preche): Promise<CachedAudioLookup> => ({ status: 'unavailable' }),
-  );
+  getCachedAudio = vi.fn(async (_preche: Preche): Promise<CachedAudioLookup> => ({
+    status: 'unavailable',
+  }));
 
   removeDownload = vi.fn(async (_preche: Preche): Promise<void> => undefined);
 }
@@ -223,6 +227,9 @@ const precheB: Preche = {
   titre: 'Preche B',
 };
 
+const trackA: AudioTrack = toAudioTrack(precheA);
+const trackB: AudioTrack = toAudioTrack(precheB);
+
 describe('AudioService', () => {
   let service: AudioService;
   let audio: FakeAudioElement;
@@ -258,24 +265,24 @@ describe('AudioService', () => {
       expect(service).toBeTruthy();
     });
 
-    it('should start without a current preche and not playing', async () => {
-      expect(await firstValueFrom(service.currentPreche$)).toBeNull();
+    it('should start without a current track and not playing', async () => {
+      expect(await firstValueFrom(service.currentTrack$)).toBeNull();
       expect(await firstValueFrom(service.isPlaying$)).toBe(false);
       expect(await firstValueFrom(service.currentTime$)).toBe(0);
       expect(await firstValueFrom(service.duration$)).toBe(0);
     });
 
-    it('should initialize the audio element and Media Session on playPreche', async () => {
-      service.playPreche(precheA);
+    it('should initialize the audio element and Media Session on playTrack', async () => {
+      service.playTrack(trackA);
 
-      expect(service.getCurrentpreche()).toBe(precheA);
+      expect(service.getCurrentTrack()).toBe(trackA);
       expect(audio.src).toBe(precheA.audioUrl);
       expect(audio.load).toHaveBeenCalledTimes(1);
       expect(audio.play).toHaveBeenCalledTimes(1);
       expect(mediaSession.metadata).toMatchObject({
-        title: precheA.titre,
-        artist: precheA.oustaz,
-        album: 'Waraté',
+        title: trackA.titre,
+        artist: trackA.interprete,
+        album: 'Prêches',
       });
       expect(mediaSession.handlers.has('play')).toBe(true);
       expect(mediaSession.handlers.has('pause')).toBe(true);
@@ -285,11 +292,11 @@ describe('AudioService', () => {
       expect(await firstValueFrom(service.isPlaying$)).toBe(true);
     });
 
-    it('should toggle playback when the same preche is selected again', async () => {
-      service.playPreche(precheA);
+    it('should toggle playback when the same track is selected again', async () => {
+      service.playTrack(trackA);
       await flushPromises();
 
-      service.playPreche(precheA);
+      service.playTrack(trackA);
 
       expect(audio.play).toHaveBeenCalledTimes(1);
       expect(audio.pause).toHaveBeenCalledTimes(1);
@@ -297,49 +304,119 @@ describe('AudioService', () => {
       expect(await firstValueFrom(service.isPlaying$)).toBe(false);
     });
 
-    it('should replace the source when another preche is selected', () => {
-      service.playPreche(precheA);
+    it('should use the track artwork without guessing its size or type', () => {
+      service.playTrack(trackA);
+
+      expect(mediaSession.metadata?.artwork).toEqual([{ src: trackA.imageUrl }]);
+    });
+
+    it('should use /logo.png as Media Session artwork fallback', () => {
+      service.playTrack({ ...trackA, imageUrl: undefined });
+
+      expect(mediaSession.metadata?.artwork).toEqual([
+        { src: '/logo.png', sizes: '1248x864', type: 'image/png' },
+      ]);
+    });
+
+    it('should replace the source when another track is selected', () => {
+      service.playTrack(trackA);
       audio.currentTime = 50;
       audio.duration = 120;
       audio.emit('timeupdate');
       audio.emit('loadedmetadata');
 
-      service.playPreche(precheB);
+      service.playTrack(trackB);
 
-      expect(service.getCurrentpreche()).toBe(precheB);
+      expect(service.getCurrentTrack()).toBe(trackB);
       expect(audio.src).toBe(precheB.audioUrl);
       expect(audio.load).toHaveBeenCalledTimes(2);
       expect(mediaSession.metadata).toMatchObject({ title: precheB.titre });
     });
 
+    describe('Identité générique de la piste', () => {
+      it('should expose isCurrentTrack() for the current track', () => {
+        service.playTrack(trackA);
+
+        expect(service.isCurrentTrack(trackA)).toBe(true);
+        expect(service.isCurrentTrack(trackB)).toBe(false);
+      });
+
+      it('should return false when no track is loaded', () => {
+        expect(service.isCurrentTrack(trackA)).toBe(false);
+      });
+
+      it('should return false after stop()', () => {
+        service.playTrack(trackA);
+        service.stop();
+
+        expect(service.isCurrentTrack(trackA)).toBe(false);
+      });
+
+      it('should distinguish two libraries sharing the same id', () => {
+        const khassida: AudioTrack = { ...trackA, library: 'khassidas' };
+
+        service.playTrack(trackA);
+
+        expect(service.isCurrentTrack(khassida)).toBe(false);
+      });
+
+      it('should start a new track instead of toggling when only the id matches', () => {
+        const khassida: AudioTrack = { ...trackA, library: 'khassidas' };
+
+        service.playTrack(trackA);
+        service.playTrack(khassida);
+
+        expect(service.getCurrentTrack()).toBe(khassida);
+        expect(audio.play).toHaveBeenCalledTimes(2);
+        expect(audio.pause).toHaveBeenCalledTimes(1);
+      });
+
+      it('should set the Media Session album according to the library', () => {
+        service.playTrack({ ...trackA, library: 'khassidas' });
+        expect(mediaSession.metadata).toMatchObject({ album: 'Khassidas' });
+
+        service.playTrack({ ...trackA, library: 'taissir' });
+        expect(mediaSession.metadata).toMatchObject({ album: 'Taissir' });
+      });
+
+      it('should use the remote URL for a library without offline source', () => {
+        const khassida: AudioTrack = { ...trackA, library: 'khassidas' };
+
+        service.playTrack(khassida);
+
+        expect(audio.src).toBe(khassida.audioUrl);
+        expect(objectUrl.create).not.toHaveBeenCalled();
+      });
+    });
+
     it('should set isPlaying to true when play resolves', async () => {
-      service.playPreche(precheA);
+      service.playTrack(trackA);
       await flushPromises();
 
       expect(await firstValueFrom(service.isPlaying$)).toBe(true);
     });
 
-    it('should keep the current preche when play is rejected', async () => {
+    it('should keep the current track when play is rejected', async () => {
       const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
       const play = audio.queuePlayPromise();
 
-      service.playPreche(precheA);
+      service.playTrack(trackA);
       play.reject(new Error('play blocked'));
       await flushPromises();
 
-      expect(service.getCurrentpreche()).toBe(precheA);
+      expect(service.getCurrentTrack()).toBe(trackA);
       expect(await firstValueFrom(service.isPlaying$)).toBe(false);
       expect(consoleError).toHaveBeenCalled();
     });
 
     it('should reset the playback state on stop', async () => {
-      service.playPreche(precheA);
+      service.playTrack(trackA);
       await flushPromises();
 
       service.stop();
 
       expect(audio.pause).toHaveBeenCalled();
-      expect(service.getCurrentpreche()).toBeNull();
+      expect(service.getCurrentTrack()).toBeNull();
       expect(await firstValueFrom(service.isPlaying$)).toBe(false);
       expect(await firstValueFrom(service.currentTime$)).toBe(0);
       expect(await firstValueFrom(service.duration$)).toBe(0);
@@ -347,7 +424,7 @@ describe('AudioService', () => {
     });
 
     it('should set isPlaying to false on ended', async () => {
-      service.playPreche(precheA);
+      service.playTrack(trackA);
       await flushPromises();
       expect(await firstValueFrom(service.isPlaying$)).toBe(true);
 
@@ -358,14 +435,14 @@ describe('AudioService', () => {
 
     it('should handle audio errors by stopping the playing state', async () => {
       const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-      service.playPreche(precheA);
+      service.playTrack(trackA);
       await flushPromises();
 
       audio.error = { code: 2, message: 'Network error' } as MediaError;
       audio.emit('error');
 
       expect(await firstValueFrom(service.isPlaying$)).toBe(false);
-      expect(service.getCurrentpreche()).toBe(precheA);
+      expect(service.getCurrentTrack()).toBe(trackA);
       expect(consoleError).toHaveBeenCalled();
     });
 
@@ -388,13 +465,13 @@ describe('AudioService', () => {
     });
 
     it('should reset time and duration when switching tracks', async () => {
-      service.playPreche(precheA);
+      service.playTrack(trackA);
       audio.currentTime = 50;
       audio.duration = 120;
       audio.emit('timeupdate');
       audio.emit('loadedmetadata');
 
-      service.playPreche(precheB);
+      service.playTrack(trackB);
 
       // Nouveau comportement (B5) : la progression repart de zéro.
       expect(await firstValueFrom(service.currentTime$)).toBe(0);
@@ -405,11 +482,11 @@ describe('AudioService', () => {
       Reflect.deleteProperty(navigator, 'mediaSession');
 
       expect('mediaSession' in navigator).toBe(false);
-      expect(() => service.playPreche(precheA)).not.toThrow();
+      expect(() => service.playTrack(trackA)).not.toThrow();
     });
 
     it('should clear the source and Media Session after stop', async () => {
-      service.playPreche(precheA);
+      service.playTrack(trackA);
       await flushPromises();
 
       service.stop();
@@ -422,7 +499,7 @@ describe('AudioService', () => {
     });
 
     it('should set isPlaying false when Media Session pauses', async () => {
-      service.playPreche(precheA);
+      service.playTrack(trackA);
       await flushPromises();
       expect(await firstValueFrom(service.isPlaying$)).toBe(true);
 
@@ -440,10 +517,12 @@ describe('AudioService', () => {
       downloadService.isDownloaded.mockReturnValue(true);
       downloadService.getCachedAudio.mockResolvedValue({ status: 'found', blob });
 
-      service.playPreche(precheA);
+      service.playTrack(trackA);
       await flushPromises();
 
-      expect(downloadService.getCachedAudio).toHaveBeenCalledWith(precheA);
+      expect(downloadService.getCachedAudio).toHaveBeenCalledWith(
+        expect.objectContaining({ id: precheA.id, audioUrl: precheA.audioUrl }),
+      );
       expect(objectUrl.create).toHaveBeenCalledWith(blob);
       expect(audio.src).toBe('blob:warate-1');
       expect(audio.load).toHaveBeenCalledTimes(1);
@@ -454,7 +533,7 @@ describe('AudioService', () => {
     it('should use the remote URL when the preche is not downloaded', () => {
       downloadService.isDownloaded.mockReturnValue(false);
 
-      service.playPreche(precheA);
+      service.playTrack(trackA);
 
       expect(downloadService.getCachedAudio).not.toHaveBeenCalled();
       expect(objectUrl.create).not.toHaveBeenCalled();
@@ -465,12 +544,14 @@ describe('AudioService', () => {
       downloadService.isDownloaded.mockReturnValue(true);
       downloadService.getCachedAudio.mockResolvedValue({ status: 'missing' });
 
-      service.playPreche(precheA);
+      service.playTrack(trackA);
       await flushPromises();
 
       expect(objectUrl.create).not.toHaveBeenCalled();
       expect(audio.src).toBe(precheA.audioUrl);
-      expect(downloadService.removeDownload).toHaveBeenCalledWith(precheA);
+      expect(downloadService.removeDownload).toHaveBeenCalledWith(
+        expect.objectContaining({ id: precheA.id, audioUrl: precheA.audioUrl }),
+      );
     });
 
     it('should revoke the previous Blob URL when switching tracks', async () => {
@@ -480,11 +561,11 @@ describe('AudioService', () => {
         blob: new Blob(['audio-a']),
       });
 
-      service.playPreche(precheA);
+      service.playTrack(trackA);
       await flushPromises();
       expect(audio.src).toBe('blob:warate-1');
 
-      service.playPreche(precheB);
+      service.playTrack(trackB);
 
       expect(audio.src).toBe(precheB.audioUrl);
       expect(objectUrl.revoke).toHaveBeenCalledTimes(1);
@@ -498,7 +579,7 @@ describe('AudioService', () => {
         blob: new Blob(['audio-a']),
       });
 
-      service.playPreche(precheA);
+      service.playTrack(trackA);
       await flushPromises();
       expect(audio.src).toBe('blob:warate-1');
 
@@ -518,8 +599,8 @@ describe('AudioService', () => {
         preche.id === precheA.id ? lookupA.promise : lookupB.promise,
       );
 
-      service.playPreche(precheA);
-      service.playPreche(precheB);
+      service.playTrack(trackA);
+      service.playTrack(trackB);
 
       lookupB.resolve({ status: 'found', blob: new Blob(['audio-b']) });
       await flushPromises();
@@ -539,7 +620,7 @@ describe('AudioService', () => {
       downloadService.isDownloaded.mockReturnValue(true);
       downloadService.getCachedAudio.mockReturnValue(lookup.promise);
 
-      service.playPreche(precheA);
+      service.playTrack(trackA);
       service.stop();
 
       lookup.resolve({ status: 'found', blob: new Blob(['audio-a']) });
@@ -554,7 +635,7 @@ describe('AudioService', () => {
       downloadService.isDownloaded.mockReturnValue(true);
       downloadService.getCachedAudio.mockRejectedValue(new Error('cache failure'));
 
-      service.playPreche(precheA);
+      service.playTrack(trackA);
       await flushPromises();
 
       expect(objectUrl.create).not.toHaveBeenCalled();
@@ -570,7 +651,7 @@ describe('AudioService', () => {
         blob: new Blob(['audio-a']),
       });
 
-      service.playPreche(precheA);
+      service.playTrack(trackA);
       await flushPromises();
 
       expect(audio.src).toBe(precheA.audioUrl);
@@ -586,7 +667,7 @@ describe('AudioService', () => {
     });
 
     it('[B1] should set isPlaying to false when the audio emits pause', async () => {
-      service.playPreche(precheA);
+      service.playTrack(trackA);
       await flushPromises();
       audio.paused = true;
 
@@ -596,7 +677,7 @@ describe('AudioService', () => {
     });
 
     it('[B1] should synchronize isPlaying when Media Session pauses', async () => {
-      service.playPreche(precheA);
+      service.playTrack(trackA);
       await flushPromises();
 
       mediaSession.handlers.get('pause')?.({ action: 'pause' } as MediaSessionActionDetails);
@@ -605,11 +686,11 @@ describe('AudioService', () => {
     });
 
     it('[B1] should synchronize isPlaying when Media Session plays', async () => {
-      service.playPreche(precheA);
+      service.playTrack(trackA);
       await flushPromises();
 
       // Mettre en pause sans appeler stop(), afin que le handler média reste actif.
-      service.playPreche(precheA);
+      service.playTrack(trackA);
       expect(await firstValueFrom(service.isPlaying$)).toBe(false);
 
       audio.play.mockClear();
@@ -622,7 +703,7 @@ describe('AudioService', () => {
     });
 
     it('[B2] should clear the audio source on stop', () => {
-      service.playPreche(precheA);
+      service.playTrack(trackA);
 
       service.stop();
 
@@ -630,7 +711,7 @@ describe('AudioService', () => {
     });
 
     it('[B2] should clear Media Session metadata and handlers on stop', () => {
-      service.playPreche(precheA);
+      service.playTrack(trackA);
 
       service.stop();
 
@@ -640,7 +721,7 @@ describe('AudioService', () => {
     });
 
     it('[B2] should not restart the old source from a stale Media Session handler', () => {
-      service.playPreche(precheA);
+      service.playTrack(trackA);
       const playHandler = mediaSession.handlers.get('play');
       service.stop();
       audio.play.mockClear();
@@ -682,8 +763,8 @@ describe('AudioService', () => {
       const playA = audio.queuePlayPromise();
       const playB = audio.queuePlayPromise();
 
-      service.playPreche(precheA);
-      service.playPreche(precheB);
+      service.playTrack(trackA);
+      service.playTrack(trackB);
       playB.resolve();
       await flushPromises();
       expect(await firstValueFrom(service.isPlaying$)).toBe(true);
@@ -699,8 +780,8 @@ describe('AudioService', () => {
       const playA = audio.queuePlayPromise();
       const playB = audio.queuePlayPromise();
 
-      service.playPreche(precheA);
-      service.playPreche(precheB);
+      service.playTrack(trackA);
+      service.playTrack(trackB);
       playB.reject(new Error('current playback failed'));
       await flushPromises();
       expect(await firstValueFrom(service.isPlaying$)).toBe(false);
@@ -712,14 +793,14 @@ describe('AudioService', () => {
     });
 
     it('[B5] should reset currentTime and duration when starting another track', async () => {
-      service.playPreche(precheA);
+      service.playTrack(trackA);
       await flushPromises();
       audio.currentTime = 50;
       audio.duration = 120;
       audio.emit('timeupdate');
       audio.emit('loadedmetadata');
 
-      service.playPreche(precheB);
+      service.playTrack(trackB);
 
       expect(await firstValueFrom(service.currentTime$)).toBe(0);
       expect(await firstValueFrom(service.duration$)).toBe(0);
@@ -739,6 +820,49 @@ describe('AudioService', () => {
 
       expect(audio.currentTime).toBe(120);
     });
+
+    it('[B5] should clamp a negative seek to 0 when the duration is known', async () => {
+      audio.duration = 120;
+
+      service.seekTo(-5);
+
+      expect(audio.currentTime).toBe(0);
+      expect(await firstValueFrom(service.currentTime$)).toBe(0);
+    });
+
+    it('[B5] should clamp a negative seek to 0 when the duration is unknown', async () => {
+      audio.duration = Number.NaN;
+
+      service.seekTo(-5);
+
+      expect(audio.currentTime).toBe(0);
+      expect(await firstValueFrom(service.currentTime$)).toBe(0);
+    });
+
+    it.each([0, Number.NaN, Infinity])(
+      '[B5] should accept a positive seek when the duration is unknown (%s)',
+      async (duration) => {
+        audio.duration = duration;
+
+        service.seekTo(42);
+
+        expect(audio.currentTime).toBe(42);
+        expect(await firstValueFrom(service.currentTime$)).toBe(42);
+      },
+    );
+
+    it.each([Number.NaN, Infinity, -Infinity])(
+      '[B5] should ignore a non-finite seek (%s) without changing the position',
+      async (value) => {
+        audio.currentTime = 30;
+        audio.emit('timeupdate');
+
+        service.seekTo(value);
+
+        expect(audio.currentTime).toBe(30);
+        expect(await firstValueFrom(service.currentTime$)).toBe(30);
+      },
+    );
   });
 
   describe('Gestion des erreurs audio (B7)', () => {
@@ -764,7 +888,7 @@ describe('AudioService', () => {
 
       it('should expose a network error for MediaError code 2', async () => {
         const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        service.playPreche(precheA);
+        service.playTrack(trackA);
         await flushPromises();
 
         audio.error = mediaError(2, 'Network error');
@@ -774,8 +898,8 @@ describe('AudioService', () => {
 
         expect(error).toEqual({
           code: 'network',
-          message: 'Impossible de charger ce prêche. Vérifiez votre connexion puis réessayez.',
-          precheId: precheA.id,
+          message: 'Impossible de charger cet audio. Vérifiez votre connexion puis réessayez.',
+          trackKey: audioTrackKey(trackA),
           canRetry: true,
         });
         expect(await firstValueFrom(service.isPlaying$)).toBe(false);
@@ -786,7 +910,7 @@ describe('AudioService', () => {
 
       it('should expose a decode error for MediaError code 3', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        service.playPreche(precheA);
+        service.playTrack(trackA);
         await flushPromises();
 
         audio.error = mediaError(3);
@@ -794,14 +918,14 @@ describe('AudioService', () => {
 
         expect(await firstValueFrom(service.error$)).toMatchObject({
           code: 'decode',
-          precheId: precheA.id,
+          trackKey: audioTrackKey(trackA),
           canRetry: false,
         });
       });
 
       it('should expose an unsupported error for MediaError code 4', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        service.playPreche(precheA);
+        service.playTrack(trackA);
         await flushPromises();
 
         audio.error = mediaError(4);
@@ -809,14 +933,14 @@ describe('AudioService', () => {
 
         expect(await firstValueFrom(service.error$)).toMatchObject({
           code: 'unsupported',
-          precheId: precheA.id,
+          trackKey: audioTrackKey(trackA),
           canRetry: false,
         });
       });
 
       it('should ignore MediaError code 1 (aborted)', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        service.playPreche(precheA);
+        service.playTrack(trackA);
         await flushPromises();
 
         audio.error = mediaError(1);
@@ -826,7 +950,7 @@ describe('AudioService', () => {
       });
 
       it('should ignore an error event without a MediaError', async () => {
-        service.playPreche(precheA);
+        service.playTrack(trackA);
         await flushPromises();
 
         audio.error = null;
@@ -841,7 +965,7 @@ describe('AudioService', () => {
         downloadService.isDownloaded.mockReturnValue(true);
         downloadService.getCachedAudio.mockReturnValue(lookup.promise);
 
-        service.playPreche(precheA);
+        service.playTrack(trackA);
 
         audio.error = mediaError(2);
         audio.emit('error');
@@ -854,7 +978,7 @@ describe('AudioService', () => {
 
       it('should ignore a late native error from the previous source after switching tracks', async () => {
         const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        service.playPreche(precheA);
+        service.playTrack(trackA);
         await flushPromises();
 
         // L'ancienne source est déjà en erreur, mais son événement `error`
@@ -862,7 +986,7 @@ describe('AudioService', () => {
         audio.error = mediaError(2);
 
         // L'utilisateur change de piste avant la livraison de l'événement.
-        service.playPreche(precheB);
+        service.playTrack(trackB);
         expect(await firstValueFrom(service.error$)).toBeNull();
 
         // L'événement tardif de l'ancienne source arrive maintenant.
@@ -874,11 +998,11 @@ describe('AudioService', () => {
 
       it('should still report a genuine error from the new source', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        service.playPreche(precheA);
+        service.playTrack(trackA);
         await flushPromises();
 
         audio.error = mediaError(2);
-        service.playPreche(precheB);
+        service.playTrack(trackB);
         await flushPromises();
 
         // Nouvelle source, nouvelle erreur : elle doit être attribuée à B.
@@ -887,14 +1011,14 @@ describe('AudioService', () => {
 
         expect(await firstValueFrom(service.error$)).toMatchObject({
           code: 'decode',
-          precheId: precheB.id,
+          trackKey: audioTrackKey(trackB),
           canRetry: false,
         });
       });
 
       it('should not expose an error after stop', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        service.playPreche(precheA);
+        service.playTrack(trackA);
         await flushPromises();
 
         audio.error = mediaError(2);
@@ -917,7 +1041,7 @@ describe('AudioService', () => {
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
         const play = audio.queuePlayPromise();
 
-        service.playPreche(precheA);
+        service.playTrack(trackA);
         play.reject(namedError('NotAllowedError', 'blocked by policy'));
         await flushPromises();
 
@@ -925,7 +1049,7 @@ describe('AudioService', () => {
 
         expect(error).toMatchObject({
           code: 'autoplay',
-          precheId: precheA.id,
+          trackKey: audioTrackKey(trackA),
           canRetry: true,
         });
         expect(error?.message).toContain('bloquée par le navigateur');
@@ -936,7 +1060,7 @@ describe('AudioService', () => {
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
         const play = audio.queuePlayPromise();
 
-        service.playPreche(precheA);
+        service.playTrack(trackA);
         play.reject(namedError('NotSupportedError'));
         await flushPromises();
 
@@ -950,7 +1074,7 @@ describe('AudioService', () => {
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
         const play = audio.queuePlayPromise();
 
-        service.playPreche(precheA);
+        service.playTrack(trackA);
         play.reject(namedError('NotReadableError'));
         await flushPromises();
 
@@ -963,7 +1087,7 @@ describe('AudioService', () => {
       it('should ignore an AbortError', async () => {
         const play = audio.queuePlayPromise();
 
-        service.playPreche(precheA);
+        service.playTrack(trackA);
         play.reject(namedError('AbortError'));
         await flushPromises();
 
@@ -975,8 +1099,8 @@ describe('AudioService', () => {
         const playA = audio.queuePlayPromise();
         const playB = audio.queuePlayPromise();
 
-        service.playPreche(precheA);
-        service.playPreche(precheB);
+        service.playTrack(trackA);
+        service.playTrack(trackB);
         playB.resolve();
         await flushPromises();
 
@@ -990,21 +1114,21 @@ describe('AudioService', () => {
     describe("Cycle de vie de l'erreur", () => {
       it('should clear the error when a new track starts', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        service.playPreche(precheA);
+        service.playTrack(trackA);
         await flushPromises();
 
         audio.error = mediaError(2);
         audio.emit('error');
         expect(await firstValueFrom(service.error$)).not.toBeNull();
 
-        service.playPreche(precheB);
+        service.playTrack(trackB);
 
         expect(await firstValueFrom(service.error$)).toBeNull();
       });
 
       it('should clear the error when playback succeeds', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        service.playPreche(precheA);
+        service.playTrack(trackA);
         await flushPromises();
 
         audio.error = mediaError(2);
@@ -1018,7 +1142,7 @@ describe('AudioService', () => {
 
       it('should clear the error on stop', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        service.playPreche(precheA);
+        service.playTrack(trackA);
         await flushPromises();
 
         audio.error = mediaError(2);
@@ -1033,7 +1157,7 @@ describe('AudioService', () => {
         forceError({
           code: 'unknown',
           message: 'Erreur',
-          precheId: precheA.id,
+          trackKey: audioTrackKey(trackA),
           canRetry: true,
         });
 
@@ -1044,7 +1168,7 @@ describe('AudioService', () => {
 
       it('should keep a single error and replace it with a new one', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        service.playPreche(precheA);
+        service.playTrack(trackA);
         await flushPromises();
 
         audio.error = mediaError(2);
@@ -1070,7 +1194,7 @@ describe('AudioService', () => {
 
       it('should do nothing without an available source', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        service.playPreche(precheA);
+        service.playTrack(trackA);
         await flushPromises();
 
         audio.error = mediaError(2);
@@ -1087,7 +1211,7 @@ describe('AudioService', () => {
       });
 
       it('should do nothing without an active error', async () => {
-        service.playPreche(precheA);
+        service.playTrack(trackA);
         await flushPromises();
         audio.load.mockClear();
         audio.play.mockClear();
@@ -1101,7 +1225,7 @@ describe('AudioService', () => {
 
       it('should do nothing for a non-retryable error', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        service.playPreche(precheA);
+        service.playTrack(trackA);
         await flushPromises();
 
         audio.error = mediaError(3);
@@ -1120,13 +1244,13 @@ describe('AudioService', () => {
       });
 
       it('should do nothing for an error that belongs to another track', async () => {
-        service.playPreche(precheA);
+        service.playTrack(trackA);
         await flushPromises();
 
         forceError({
           code: 'network',
           message: 'Erreur',
-          precheId: precheB.id,
+          trackKey: audioTrackKey(trackB),
           canRetry: true,
         });
         audio.load.mockClear();
@@ -1141,7 +1265,7 @@ describe('AudioService', () => {
 
       it('should reload and restart a retryable source', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        service.playPreche(precheA);
+        service.playTrack(trackA);
         await flushPromises();
 
         audio.error = mediaError(2);
@@ -1160,7 +1284,7 @@ describe('AudioService', () => {
 
       it('should expose a new error when retry fails', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        service.playPreche(precheA);
+        service.playTrack(trackA);
         await flushPromises();
 
         audio.error = mediaError(2);
@@ -1181,7 +1305,7 @@ describe('AudioService', () => {
     describe('togglePlayPause() avec une erreur', () => {
       it('should retry a retryable error instead of pausing', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        service.playPreche(precheA);
+        service.playTrack(trackA);
         await flushPromises();
 
         audio.error = mediaError(2);
@@ -1199,7 +1323,7 @@ describe('AudioService', () => {
 
       it('should do nothing for a non-retryable error', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        service.playPreche(precheA);
+        service.playTrack(trackA);
         await flushPromises();
 
         audio.error = mediaError(4);
@@ -1233,5 +1357,120 @@ describe('AudioService', () => {
         expect(audio.pause).toHaveBeenCalledTimes(1);
       });
     });
+  });
+});
+
+describe('AudioService — sources hors ligne génériques (Phase 3C)', () => {
+  let service: AudioService;
+  let audio: FakeAudioElement;
+  let objectUrl: { create: ReturnType<typeof vi.fn>; revoke: ReturnType<typeof vi.fn> };
+  let offlineSources: { for: ReturnType<typeof vi.fn> };
+
+  function createSource(overrides: Partial<AudioOfflineSource> = {}): AudioOfflineSource {
+    return {
+      library: 'preches',
+      supports: () => true,
+      isDownloaded: () => false,
+      getCachedAudio: async () => ({ status: 'unavailable' }),
+      removeStaleDownload: async () => undefined,
+      ...overrides,
+    };
+  }
+
+  beforeEach(() => {
+    localStorage.clear();
+    audio = new FakeAudioElement();
+    installMediaSession();
+    objectUrl = installObjectUrlSupport();
+    offlineSources = { for: vi.fn(() => null) };
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AUDIO_ELEMENT, useValue: audio },
+        { provide: AudioOfflineSources, useValue: offlineSources },
+      ],
+    });
+    service = TestBed.inject(AudioService);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    restoreObjectUrlSupport();
+    restoreMediaSession();
+    localStorage.clear();
+  });
+
+  it('should use the remote URL when the library has no offline source', () => {
+    service.playTrack(trackA);
+
+    expect(offlineSources.for).toHaveBeenCalledWith('preches');
+    expect(objectUrl.create).not.toHaveBeenCalled();
+    expect(audio.src).toBe(precheA.audioUrl);
+  });
+
+  it('should use the remote URL when the download check throws', () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const getCachedAudio = vi.fn(async (): Promise<AudioOfflineLookup> => ({
+      status: 'unavailable',
+    }));
+
+    offlineSources.for.mockReturnValue(
+      createSource({
+        isDownloaded: () => {
+          throw new Error('storage failure');
+        },
+        getCachedAudio,
+      }),
+    );
+
+    service.playTrack(trackA);
+
+    expect(getCachedAudio).not.toHaveBeenCalled();
+    expect(audio.src).toBe(precheA.audioUrl);
+    expect(consoleError).toHaveBeenCalled();
+  });
+
+  it('should fall back to remote when stale download removal rejects', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const getCachedAudio = vi.fn(async (): Promise<AudioOfflineLookup> => ({ status: 'missing' }));
+    const removeStaleDownload = vi.fn(async (): Promise<void> => {
+      throw new Error('remove failure');
+    });
+
+    offlineSources.for.mockReturnValue(
+      createSource({
+        isDownloaded: () => true,
+        getCachedAudio,
+        removeStaleDownload,
+      }),
+    );
+
+    service.playTrack(trackA);
+    await flushPromises();
+
+    expect(getCachedAudio).toHaveBeenCalledWith(
+      expect.objectContaining({ library: 'preches', id: precheA.id }),
+    );
+    expect(removeStaleDownload).toHaveBeenCalledTimes(1);
+    expect(objectUrl.create).not.toHaveBeenCalled();
+    expect(audio.src).toBe(precheA.audioUrl);
+    expect(consoleError).toHaveBeenCalled();
+  });
+
+  it('should play a local Blob when the offline source returns it', async () => {
+    const blob = new Blob(['audio-a']);
+
+    offlineSources.for.mockReturnValue(
+      createSource({
+        isDownloaded: () => true,
+        getCachedAudio: async () => ({ status: 'found', blob }),
+      }),
+    );
+
+    service.playTrack(trackA);
+    await flushPromises();
+
+    expect(objectUrl.create).toHaveBeenCalledWith(blob);
+    expect(audio.src).toBe('blob:warate-1');
   });
 });

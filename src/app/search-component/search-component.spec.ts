@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 
 import { Preche } from '../model/preche.model';
-import { AudioService } from '../services/audio';
+import { PrechePlayer } from '../audio/preche-player';
 import { PrecheService } from '../services/preche';
 import { SearchComponent } from './search-component';
 
@@ -30,7 +30,7 @@ const preches: Preche[] = [
 describe('SearchComponent', () => {
   let component: SearchComponent;
   let fixture: ComponentFixture<SearchComponent>;
-  let audioService: AudioService;
+  let prechePlayer: PrechePlayer;
 
   beforeEach(async () => {
     localStorage.clear();
@@ -46,7 +46,7 @@ describe('SearchComponent', () => {
 
     fixture = TestBed.createComponent(SearchComponent);
     component = fixture.componentInstance;
-    audioService = TestBed.inject(AudioService);
+    prechePlayer = TestBed.inject(PrechePlayer);
     fixture.detectChanges();
     await fixture.whenStable();
   });
@@ -79,10 +79,10 @@ describe('SearchComponent', () => {
     expect(component.filteredPreches).toEqual([preches[0]]);
   });
 
-  it('should delegate playback to the audio service', () => {
-    const playSpy = vi.spyOn(audioService, 'playPreche').mockImplementation(() => undefined);
+  it('should delegate playback to the preche player', () => {
+    const playSpy = vi.spyOn(prechePlayer, 'play').mockImplementation(() => undefined);
 
-    component.playPreche(preches[0]);
+    component.play(preches[0]);
 
     expect(playSpy).toHaveBeenCalledWith(preches[0]);
   });

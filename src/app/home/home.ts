@@ -3,11 +3,13 @@ import { PrecheService } from '../services/preche';
 import { Observable, BehaviorSubject } from 'rxjs';
 import { Preche } from '../model/preche.model';
 import { ChipModule } from 'primeng/chip';
-import { BottomNavComponent } from "../components/bottom-nav/bottom-nav";
-import { Navbar } from "../navbar/navbar";
+import { BottomNavComponent } from '../components/bottom-nav/bottom-nav';
+import { Navbar } from '../navbar/navbar';
 import { AsyncPipe, NgClass } from '@angular/common';
 import { AudioService } from '../services/audio';
 import { FormsModule } from '@angular/forms';
+import { PrechePlayer } from '../audio/preche-player';
+import { toAudioTrack } from '../audio/adapters/preche.adapter';
 
 @Component({
   selector: 'app-home',
@@ -18,6 +20,7 @@ import { FormsModule } from '@angular/forms';
 export class Home implements OnInit {
   precheService = inject(PrecheService);
   audioService = inject(AudioService);
+  private prechePlayer = inject(PrechePlayer);
   private cdr = inject(ChangeDetectorRef);
   heroPreche?: Preche;
   currentYear: number = new Date().getFullYear();
@@ -63,13 +66,16 @@ export class Home implements OnInit {
     });
   }
 
-  toggleHeroPlay(preche: Preche): void {
-    this.audioService.playPreche(preche);
+  play(preche: Preche): void {
+    this.prechePlayer.play(preche);
   }
 
-  isCurrentPlaying(precheId?: string): boolean {
-    const current = this.audioService.getCurrentpreche();
-    return current?.id === precheId;
+  toggleHeroPlay(preche: Preche): void {
+    this.prechePlayer.play(preche);
+  }
+
+  isCurrentPlaying(preche: Preche): boolean {
+    return this.audioService.isCurrentTrack(toAudioTrack(preche));
   }
 
   applyFilter(): void {
