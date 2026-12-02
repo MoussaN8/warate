@@ -16,11 +16,18 @@ export type AudioLibrary = 'preches' | 'khassidas' | 'taissir';
  * d'origine et sont fournis par un adaptateur.
  */
 export interface AudioTrack {
-  /** Identifiant stable dans sa bibliothèque. */
+  /** Identifiant stable de l'enregistrement dans sa bibliothèque. */
   id: string;
 
   /** Bibliothèque d'origine : identité globale, routage, album Media Session. */
   library: AudioLibrary;
+
+  /**
+   * Œuvre parente, pour les bibliothèques qui séparent l'œuvre et ses
+   * enregistrements. Absent pour les Prêches. Ne participe jamais à
+   * `audioTrackKey()` : deux enregistrements d'une même œuvre restent distincts.
+   */
+  workId?: string;
 
   /** URL distante du média (source de lecture et clé de cache). */
   audioUrl: string;
