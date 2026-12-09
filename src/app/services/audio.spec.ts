@@ -554,6 +554,18 @@ describe('AudioService', () => {
       );
     });
 
+    it('should fall back to remote without purging when the cache entry is invalid', async () => {
+      downloadService.isDownloaded.mockReturnValue(true);
+      downloadService.getCachedAudio.mockResolvedValue({ status: 'invalid' });
+
+      service.playTrack(trackA);
+      await flushPromises();
+
+      expect(objectUrl.create).not.toHaveBeenCalled();
+      expect(audio.src).toBe(precheA.audioUrl);
+      expect(downloadService.removeDownload).not.toHaveBeenCalled();
+    });
+
     it('should revoke the previous Blob URL when switching tracks', async () => {
       downloadService.isDownloaded.mockImplementation((preche) => preche.id === precheA.id);
       downloadService.getCachedAudio.mockResolvedValue({

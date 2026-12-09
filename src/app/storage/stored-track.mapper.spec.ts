@@ -1,6 +1,6 @@
 import { audioTrackKey } from '../model/audio-track.model';
 import { Preche } from '../model/preche.model';
-import { toStoredTrackFromPreche } from './stored-track.mapper';
+import { toStoredTrackFromLegacyPreche, toStoredTrackFromPreche } from './stored-track.mapper';
 
 const preche: Preche = {
   id: 'preche-1',
@@ -93,5 +93,96 @@ describe('toStoredTrackFromPreche', () => {
     const stored = toStoredTrackFromPreche(preche);
 
     expect(audioTrackKey(stored.track)).toBe('preches:preche-1');
+  });
+});
+
+describe('toStoredTrackFromLegacyPreche', () => {
+  it('should match the strict mapper for a complete preche', () => {
+    expect(toStoredTrackFromLegacyPreche(preche)).toEqual(toStoredTrackFromPreche(preche));
+  });
+
+  it('should omit blank display fields instead of storing empty strings', () => {
+    const stored = toStoredTrackFromLegacyPreche({
+      ...preche,
+      duree: '',
+      imageUrl: '',
+      oustaz: '',
+      theme: '',
+    });
+
+    expect(stored.track).toEqual({
+      id: preche.id,
+      library: 'preches',
+      audioUrl: preche.audioUrl,
+      titre: preche.titre,
+    });
+    expect(stored.display).toBeUndefined();
+    expect(stored).not.toHaveProperty('display');
+    expect(stored.track).not.toHaveProperty('interprete');
+    expect(stored.track).not.toHaveProperty('imageUrl');
+  });
+
+  it('should omit absent or null display fields', () => {
+    const { duree, imageUrl, oustaz, theme, ...missing } = preche;
+    const withNulls = {
+      ...preche,
+      duree: null,
+      imageUrl: null,
+      oustaz: null,
+      theme: null,
+    } as unknown as Preche;
+
+    for (const candidate of [missing as unknown as Preche, withNulls]) {
+      const stored = toStoredTrackFromLegacyPreche(candidate);
+
+      expect(stored.track).toEqual({
+        id: preche.id,
+        library: 'preches',
+        audioUrl: preche.audioUrl,
+        titre: preche.titre,
+      });
+      expect(stored).not.toHaveProperty('display');
+    }
+  });
+
+  it('should keep only non-empty display fields', () => {
+    const stored = toStoredTrackFromLegacyPreche({
+      ...preche,
+      duree: '',
+      oustaz: 'Oustaz A',
+      theme: '',
+      imageUrl: 'https://example.com/image-1.jpg',
+    });
+
+    expect(stored.track.interprete).toBe('Oustaz A');
+    expect(stored.track.imageUrl).toBe('https://example.com/image-1.jpg');
+    expect(stored.display).toEqual({ author: 'Oustaz A' });
+  });
+
+  it('should preserve non-empty values without trimming', () => {
+    const stored = toStoredTrackFromLegacyPreche({
+      ...preche,
+      oustaz: '  Oustaz Ahmadou  ',
+      theme: '  Tafsir  ',
+      duree: '  42:00  ',
+    });
+
+    expect(stored.track.interprete).toBe('  Oustaz Ahmadou  ');
+    expect(stored.display).toEqual({
+      author: '  Oustaz Ahmadou  ',
+      duration: '  42:00  ',
+      category: '  Tafsir  ',
+    });
+  });
+
+  it('should ignore isHero and never invent addedAt', () => {
+    const stored = toStoredTrackFromLegacyPreche({
+      ...preche,
+      isHero: null as unknown as boolean,
+    });
+
+    expect(stored).toEqual(toStoredTrackFromPreche(preche));
+    expect(stored).not.toHaveProperty('addedAt');
+    expect('isHero' in stored.track).toBe(false);
   });
 });

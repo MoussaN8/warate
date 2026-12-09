@@ -74,10 +74,7 @@ const arbitraryValues: unknown[] = [
   Object.create(null),
 ];
 
-function withoutKey(
-  record: Record<string, unknown>,
-  key: string,
-): Record<string, unknown> {
+function withoutKey(record: Record<string, unknown>, key: string): Record<string, unknown> {
   const copy = { ...record };
   delete copy[key];
   return copy;
@@ -413,9 +410,7 @@ describe('isLegacyPrecheList', () => {
 
   it('should reject a list containing an invalid preche', () => {
     expect(isLegacyPrecheList([validPreche, { id: 'broken' }])).toBe(false);
-    expect(
-      isLegacyPrecheList([validPreche, { ...validPreche, isHero: null }]),
-    ).toBe(false);
+    expect(isLegacyPrecheList([validPreche, { ...validPreche, isHero: null }])).toBe(false);
   });
 
   it('should reject sparse lists', () => {
@@ -441,20 +436,63 @@ describe('isLegacyPrecheList', () => {
 describe('partitionLegacyPrecheList', () => {
   it('should recover the valid entries and isolate the invalid ones', () => {
     const invalidObject = { id: 'broken' };
-    const nullHero = { ...validPreche, isHero: null };
     const result = partitionLegacyPrecheList([
       validPreche,
       null,
       invalidObject,
-      nullHero,
       { ...validPreche, id: '' },
     ]);
 
     expect(result?.valid).toEqual([validPreche]);
-    expect(result?.rejected).toHaveLength(4);
+    expect(result?.rejected).toHaveLength(3);
     expect(result?.rejected).toContain(null);
     expect(result?.rejected).toContain(invalidObject);
-    expect(result?.rejected).toContain(nullHero);
+  });
+
+  it('should migrate blank, missing or null display fields', () => {
+    const blank = { ...validPreche, duree: '', imageUrl: '', oustaz: '', theme: '' };
+    const { duree, imageUrl, oustaz, theme, ...missing } = validPreche;
+    const nullable = { ...validPreche, duree: null, imageUrl: null, oustaz: null, theme: null };
+    const normalized = { ...validPreche, duree: '', imageUrl: '', oustaz: '', theme: '' };
+
+    const result = partitionLegacyPrecheList([blank, missing, nullable]);
+
+    expect(result?.valid).toEqual([normalized, normalized, normalized]);
+    expect(result?.rejected).toEqual([]);
+  });
+
+  it('should reject entries without a valid identity or title', () => {
+    for (const field of ['id', 'audioUrl', 'titre'] as const) {
+      for (const invalid of [undefined, null, 42, '']) {
+        const entry = { ...validPreche, [field]: invalid };
+        const result = partitionLegacyPrecheList([entry]);
+
+        expect(result?.valid).toEqual([]);
+        expect(result?.rejected).toEqual([entry]);
+      }
+    }
+  });
+
+  it('should reject abnormal display field types', () => {
+    for (const field of ['duree', 'imageUrl', 'oustaz', 'theme'] as const) {
+      for (const invalid of [42, {}, [], true]) {
+        const entry = { ...validPreche, [field]: invalid };
+        const result = partitionLegacyPrecheList([entry]);
+
+        expect(result?.valid).toEqual([]);
+        expect(result?.rejected).toEqual([entry]);
+      }
+    }
+  });
+
+  it('should ignore isHero regardless of its type', () => {
+    for (const isHero of [null, 'true', 1, {}, [], true, false]) {
+      const entry = { ...validPreche, isHero };
+      const result = partitionLegacyPrecheList([entry]);
+
+      expect(result?.valid).toEqual([validPreche]);
+      expect(result?.rejected).toEqual([]);
+    }
   });
 
   it('should reject sparse holes without losing valid entries', () => {
@@ -472,7 +510,7 @@ describe('partitionLegacyPrecheList', () => {
   });
 
   it('should not normalize an invalid entry into a valid one', () => {
-    const invalid = { ...validPreche, isHero: null };
+    const invalid = { ...validPreche, duree: 42 };
     const result = partitionLegacyPrecheList([invalid]);
 
     expect(result?.valid).toEqual([]);

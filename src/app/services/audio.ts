@@ -414,6 +414,14 @@ export class AudioService {
       return;
     }
 
+    if (lookup.status === 'invalid') {
+      // Le média a été lu mais il est prouvé invalide : ne jamais le lire, ne
+      // pas purger sur cette seule base (une erreur de lecture donne
+      // `unavailable`), et retomber sur la source distante.
+      this.applySource(track.audioUrl, false);
+      return;
+    }
+
     if (lookup.status !== 'found') {
       this.applySource(track.audioUrl, false);
       return;

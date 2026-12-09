@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 
-import { AudioTrack } from '../../model/audio-track.model';
+import { AudioTrack, audioTrackKey } from '../../model/audio-track.model';
+import type { DownloadOutcome } from '../../model/download-outcome.model';
 import { Preche } from '../../model/preche.model';
 import { CachedAudioLookup, DownloadService } from '../../services/download-service';
 import { PrecheOfflineSource } from './preche-offline.source';
@@ -18,10 +19,17 @@ const audioBlob = new Blob(['fake-audio-bytes'], { type: 'audio/mpeg' });
 
 function createDownloadServiceMock() {
   return {
-    getCachedAudio: vi.fn(
-      async (_preche: Preche): Promise<CachedAudioLookup> => ({ status: 'missing' }),
-    ),
-    downloadPreche: vi.fn(async (_preche: Preche): Promise<void> => undefined),
+    getCachedAudio: vi.fn(async (_preche: Preche): Promise<CachedAudioLookup> => ({
+      status: 'missing',
+    })),
+    downloadPreche: vi.fn(async (_preche: Preche): Promise<DownloadOutcome> => ({
+      status: 'completed',
+      trackKey: audioTrackKey(track),
+      audioUrl: track.audioUrl,
+      loaded: 1,
+      total: 1,
+      bytes: 1,
+    })),
     removeDownload: vi.fn(async (_preche: Preche): Promise<void> => undefined),
     isDownloaded: vi.fn((_preche: Preche): boolean => true),
   };
@@ -93,6 +101,12 @@ describe('PrecheOfflineSource', () => {
       downloadService.getCachedAudio.mockResolvedValueOnce({ status: 'unavailable' });
 
       await expect(source.getCachedAudio(track)).resolves.toEqual({ status: 'unavailable' });
+    });
+
+    it('should transmit invalid unchanged', async () => {
+      downloadService.getCachedAudio.mockResolvedValueOnce({ status: 'invalid' });
+
+      await expect(source.getCachedAudio(track)).resolves.toEqual({ status: 'invalid' });
     });
 
     it('should not trigger downloads, removals or download-state checks', async () => {

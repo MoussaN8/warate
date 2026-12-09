@@ -7,6 +7,16 @@
 export type AudioLibrary = 'preches' | 'khassidas' | 'taissir';
 
 /**
+ * Bibliothèques documentées par des œuvres et des récitations.
+ *
+ * Les Prêches ne suivent pas ce modèle : un prêche est directement une unité
+ * de lecture, sans œuvre parente. `WorkLibrary` est volontairement un
+ * sous-ensemble explicite d'`AudioLibrary` afin qu'une œuvre ne puisse jamais
+ * appartenir à la bibliothèque Prêches.
+ */
+export type WorkLibrary = 'khassidas' | 'taissir';
+
+/**
  * Projection orientée lecteur d'un élément métier.
  *
  * `AudioTrack` ne remplace pas les modèles de domaine (`Preche`, futurs

@@ -7,13 +7,18 @@ import { AudioLibrary, AudioTrack } from '../model/audio-track.model';
  * - `missing` : aucune source locale n'existe pour cette piste, les
  *   métadonnées de téléchargement sont donc probablement obsolètes ;
  * - `unavailable` : le cache existe mais ne peut pas être lu (API absente,
- *   erreur d'accès, piste non prise en charge par cette source).
+ *   erreur d'accès, piste non prise en charge par cette source) ;
+ * - `invalid` : le média a été lu mais son type ou son intégrité est prouvé
+ *   invalide ; il ne doit jamais être lu et impose un repli distant.
  *
  * Ce type est volontairement indépendant de `CachedAudioLookup` : le contrat
  * générique ne dépend ni de `Preche` ni de `DownloadService`.
  */
 export type AudioOfflineLookup =
-  { status: 'found'; blob: Blob } | { status: 'missing' } | { status: 'unavailable' };
+  | { status: 'found'; blob: Blob }
+  | { status: 'missing' }
+  | { status: 'unavailable' }
+  | { status: 'invalid' };
 
 /**
  * Source audio hors ligne d'une bibliothèque.

@@ -1,5 +1,6 @@
-import { inject, Injectable } from '@angular/core';
+import { inject, Injectable, Signal } from '@angular/core';
 import type { AudioLibrary, AudioTrack } from '../model/audio-track.model';
+import type { DownloadOutcome } from '../model/download-outcome.model';
 import { PrecheTrackActions } from './preche-track-actions';
 
 /**
@@ -20,8 +21,17 @@ export interface TrackActions {
   /** Indique si la piste est disponible hors ligne. */
   isDownloaded(track: AudioTrack): boolean;
 
-  /** Lance le téléchargement hors ligne de la piste. */
-  download(track: AudioTrack): Promise<void>;
+  /**
+   * Signal réactif indiquant si la piste est enregistrée comme téléchargée.
+   *
+   * La valeur dérive des métadonnées persistées, pas de l'état transitoire du
+   * moteur : elle reste donc correcte après une suppression et peut être lue
+   * dans un template zoneless pour déclencher le rendu.
+   */
+  isDownloadedSignal(track: AudioTrack): Signal<boolean>;
+
+  /** Lance le téléchargement hors ligne de la piste et retourne son résultat. */
+  download(track: AudioTrack): Promise<DownloadOutcome>;
 }
 
 /**

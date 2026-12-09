@@ -1,5 +1,6 @@
-import { inject, Injectable } from '@angular/core';
+import { computed, inject, Injectable, Signal } from '@angular/core';
 import { AudioTrack, audioTrackKey } from '../model/audio-track.model';
+import { createDownloadFailure, DownloadOutcome } from '../model/download-outcome.model';
 import { DownloadService } from '../services/download-service';
 import { FavorisService } from '../services/favoris';
 import { PrecheTrackCatalog } from './preche-track-catalog';
@@ -42,12 +43,28 @@ export class PrecheTrackActions implements TrackActions {
     return preche ? this.downloads.isDownloaded(preche) : false;
   }
 
-  download(track: AudioTrack): Promise<void> {
+  /**
+   * Projection réactive de l'état « téléchargé » pour la piste.
+   *
+   * L'identité est `library:id`, exactement comme `DownloadedTrackStore`.
+   * La dépendance est le signal de métadonnées de `DownloadService` : il est
+   * émis après une écriture ou une suppression vérifiée, jamais sur un simple
+   * changement de phase du moteur.
+   */
+  isDownloadedSignal(track: AudioTrack): Signal<boolean> {
+    const key = audioTrackKey(track);
+
+    return computed(() => this.downloads.downloadedKeys().has(key));
+  }
+
+  download(track: AudioTrack): Promise<DownloadOutcome> {
     const preche = this.catalog.get(track);
 
     if (!preche) {
       this.warnMissingTrack(track);
-      return Promise.resolve();
+      return Promise.resolve(
+        createDownloadFailure('missing-track', audioTrackKey(track), track.audioUrl),
+      );
     }
 
     return this.downloads.downloadPreche(preche);

@@ -1,6 +1,6 @@
 import { audioTrackKey } from '../model/audio-track.model';
 import { StoredTrack, StoredTrackCollection } from '../model/stored-track.model';
-import { toStoredTrackFromPreche } from './stored-track.mapper';
+import { toStoredTrackFromLegacyPreche } from './stored-track.mapper';
 import { isStoredTrackCollection, partitionLegacyPrecheList } from './stored-track.validators';
 
 /** Nature de la donnée trouvée sous la clé de stockage. */
@@ -251,6 +251,21 @@ export class StoredTrackStore {
     return `${this.storageKey}:backup`;
   }
 
+  /**
+   * Indique si un backup est présent, sans lire son contenu.
+   *
+   * `known` vaut `false` lorsque le stockage lui-même est inaccessible : dans
+   * ce cas, l'absence de backup ne peut pas être affirmée.
+   */
+  readBackupPresence(): { present: boolean; known: boolean } {
+    try {
+      const raw = this.target.getItem(this.backupKey);
+      return { present: raw !== null, known: true };
+    } catch {
+      return { present: false, known: false };
+    }
+  }
+
   /** Stockage effectif, résolu à l'usage pour ne pas dépendre du constructeur. */
   private get target(): Storage {
     return this.storage ?? localStorage;
@@ -457,7 +472,7 @@ export class StoredTrackStore {
       };
     }
 
-    const converted = partition.valid.map(toStoredTrackFromPreche);
+    const converted = partition.valid.map(toStoredTrackFromLegacyPreche);
     const { items, duplicates } = dedupeStoredTracks(converted);
 
     return {
@@ -658,7 +673,7 @@ export class StoredTrackStore {
         return { kind: 'invalid' };
       }
 
-      const converted = partition.valid.map(toStoredTrackFromPreche);
+      const converted = partition.valid.map(toStoredTrackFromLegacyPreche);
       const { items, duplicates } = dedupeStoredTracks(converted);
       const entries: StoredTrackQuarantineEntry[] = [
         ...partition.rejected.map((value) => ({ reason: 'invalid-legacy' as const, value })),
@@ -919,23 +934,121 @@ export class StoredTrackStore {
     }
   }
 
+  /**
+   * Conserve une donnée non exploitable, puis tente de restaurer un backup
+   * valide lorsque la clé principale est corrompue, invalide ou d'une version
+   * inconnue.
+   *
+   * La valeur principale est toujours copiée en quarantaine avant toute
+   * écriture. Un backup inexploitable (vide, illisible ou structurellement
+   * invalide) est conservé tel quel : il n'est jamais remplacé ni supprimé.
+   * Une restauration n'est déclarée réussie qu'après relecture ; en cas
+   * d'échec, la valeur principale d'origine est remise en place et le backup
+   * est conservé.
+   */
   private preserve(read: StoredTrackReadResult): StoredTrackMigrationResult {
-    const entry: StoredTrackQuarantineEntry =
-      read.state === 'corrupt'
-        ? { reason: 'corrupt-json', value: read.raw }
-        : read.state === 'unknown-version'
-          ? { reason: 'unknown-version', value: read.raw }
-          : { reason: 'invalid-structure', value: read.raw };
+    const raw = read.raw;
 
-    const quarantine = this.quarantine([entry]);
-    const backup = this.readBackupStatus();
+    if (raw === null) {
+      return this.failed(
+        read,
+        this.emptyQuarantineStatus(),
+        this.readBackupStatus(),
+        new StoredTrackStorageError('Contenu introuvable pendant la préservation.'),
+      );
+    }
+
+    let backupRaw: string | null;
+
+    try {
+      backupRaw = this.target.getItem(this.backupKey);
+    } catch (error) {
+      return this.failed(
+        read,
+        this.emptyQuarantineStatus(),
+        this.backupStatus(false, true, error),
+        error,
+      );
+    }
+
+    const content = backupRaw === null ? null : this.parseBackup(backupRaw);
+    const entries: StoredTrackQuarantineEntry[] = [
+      {
+        reason:
+          read.state === 'corrupt'
+            ? 'corrupt-json'
+            : read.state === 'unknown-version'
+              ? 'unknown-version'
+              : 'invalid-structure',
+        value: raw,
+      },
+      ...(content?.kind === 'valid' ? content.entries : []),
+    ];
+    const quarantine = this.quarantine(entries);
+
+    if (!quarantine.satisfied) {
+      return this.result(
+        'preserved',
+        read,
+        quarantine,
+        this.backupStatus(backupRaw !== null, backupRaw !== null),
+        quarantine.error,
+      );
+    }
+
+    if (backupRaw === null) {
+      return this.result('preserved', read, quarantine, this.backupStatus(false, false));
+    }
+
+    if (content === null || content.kind !== 'valid') {
+      return this.result('preserved', read, quarantine, this.backupStatus(true, true));
+    }
+
+    return this.restoreCorruptFromBackup(read, raw, content, quarantine);
+  }
+
+  /**
+   * Restaure un backup valide à la place d'une valeur principale corrompue.
+   *
+   * La valeur d'origine a déjà été copiée en quarantaine. En cas d'échec
+   * d'écriture ou de vérification, la valeur principale est remise dans son
+   * état initial et le backup est conservé pour une nouvelle tentative.
+   */
+  private restoreCorruptFromBackup(
+    read: StoredTrackReadResult,
+    originalRaw: string,
+    content: Extract<StoredTrackBackupContent, { kind: 'valid' }>,
+    quarantine: StoredTrackQuarantineStatus,
+  ): StoredTrackMigrationResult {
+    const serialized = JSON.stringify(content.collection);
+    let mainWritten = false;
+
+    try {
+      this.target.setItem(this.storageKey, serialized);
+      mainWritten = true;
+      this.verifyCollection(content.collection);
+    } catch (error) {
+      const restore = mainWritten ? this.restore(originalRaw) : undefined;
+
+      return this.failed(read, quarantine, this.backupStatus(true, true), error, restore);
+    }
+
+    const backup = this.removeBackup(true);
 
     return this.result(
-      'preserved',
-      read,
+      'recovered',
+      {
+        ...read,
+        state: 'current',
+        collection: content.collection,
+        rejected: content.rejected,
+        duplicates: content.duplicates,
+        raw: serialized,
+      },
       quarantine,
       backup,
-      quarantine.error !== undefined ? quarantine.error : undefined,
+      backup.present ? backup.error : undefined,
+      { attempted: true, succeeded: true },
     );
   }
 

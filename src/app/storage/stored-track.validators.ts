@@ -15,10 +15,9 @@ import {
  *   comme une absence : elle est rejetée.
  *
  * Aucun champ facultatif n'est nullable dans les modèles actuels. `null` est
- * donc rejeté partout, y compris pour `isHero` des anciennes données. La
- * reprise d'une liste legacy se fait élément par élément via
- * `partitionLegacyPrecheList`, qui isole les entrées invalides sans les
- * convertir silencieusement.
+ * donc rejeté par les validateurs v2. La migration legacy utilise un prédicat
+ * distinct, `isMigratableLegacyPreche`, qui tolère `null` et les chaînes vides
+ * pour les seuls champs d'affichage avant de les convertir en absence.
  */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -132,9 +131,69 @@ export function isLegacyPrecheList(value: unknown): value is Preche[] {
   return Array.isArray(value) && Array.from(value).every(isLegacyPreche);
 }
 
+/**
+ * Forme minimale d'une ancienne entrée encore migrable.
+ *
+ * Seuls `id`, `audioUrl` et `titre` sont indispensables. Les champs
+ * d'affichage peuvent être absents, vides ou `null` : ils seront convertis en
+ * absence dans le modèle v2. `isHero` est éditorial et n'est jamais lu.
+ */
+interface LegacyPrecheLike {
+  id: string;
+  audioUrl: string;
+  titre: string;
+  duree?: string | null;
+  imageUrl?: string | null;
+  oustaz?: string | null;
+  theme?: string | null;
+}
+
+function isOptionalLegacyDisplayString(value: unknown): value is string | null | undefined {
+  return value === undefined || value === null || typeof value === 'string';
+}
+
+/**
+ * Vérifie qu'une entrée legacy peut être migrée sans inventer de valeur.
+ *
+ * Les types anormaux des champs d'affichage (nombre, objet, ...) restent
+ * rejetés. `isHero` est volontairement ignoré, quel que soit son type.
+ */
+function isMigratableLegacyPreche(value: unknown): value is LegacyPrecheLike {
+  if (!isRecord(value)) return false;
+
+  return (
+    isNonEmptyString(value['id']) &&
+    isNonEmptyString(value['audioUrl']) &&
+    isNonEmptyString(value['titre']) &&
+    isOptionalLegacyDisplayString(value['duree']) &&
+    isOptionalLegacyDisplayString(value['imageUrl']) &&
+    isOptionalLegacyDisplayString(value['oustaz']) &&
+    isOptionalLegacyDisplayString(value['theme'])
+  );
+}
+
+/**
+ * Normalise une entrée migrable en `Preche` complet.
+ *
+ * Les champs d'affichage absents, vides ou `null` deviennent une chaîne vide
+ * uniquement en mémoire ; le mapper legacy les omettra ensuite. Aucun titre,
+ * date ou métadonnée n'est inventé.
+ */
+function normalizeLegacyPreche(value: LegacyPrecheLike): Preche {
+  return {
+    id: value.id,
+    audioUrl: value.audioUrl,
+    titre: value.titre,
+    duree: value.duree ?? '',
+    imageUrl: value.imageUrl ?? '',
+    oustaz: value.oustaz ?? '',
+    theme: value.theme ?? '',
+  };
+}
+
 /** Résultat du traitement individuel d'une ancienne liste de prêches. */
 export interface LegacyPrechePartition {
-  /** Éléments strictement valides, dans leur ordre d'origine. */
+  /** Éléments migrables, normalisés dans leur ordre d'origine. */
   valid: Preche[];
 
   /** Éléments rejetés, tels quels, sans conversion. */
@@ -142,12 +201,14 @@ export interface LegacyPrechePartition {
 }
 
 /**
- * Sépare les éléments valides des éléments invalides d'une ancienne liste.
+ * Sépare les éléments migrables des éléments invalides d'une ancienne liste.
  *
  * Cette fonction est le point de reprise pour les données legacy : elle ne
- * transforme jamais un élément invalide en élément valide. Chaque trou de
- * tableau est matérialisé en `undefined` puis rejeté. Retourne `null` si
- * l'entrée n'est pas un tableau.
+ * transforme jamais un élément invalide en élément valide. Les champs
+ * d'affichage vides, absents ou `null` sont normalisés en chaîne vide en
+ * mémoire ; le mapper legacy les omettra. Chaque trou de tableau est
+ * matérialisé en `undefined` puis rejeté. Retourne `null` si l'entrée n'est
+ * pas un tableau.
  */
 export function partitionLegacyPrecheList(value: unknown): LegacyPrechePartition | null {
   if (!Array.isArray(value)) return null;
@@ -156,8 +217,8 @@ export function partitionLegacyPrecheList(value: unknown): LegacyPrechePartition
   const rejected: unknown[] = [];
 
   for (const item of Array.from(value)) {
-    if (isLegacyPreche(item)) {
-      valid.push(item);
+    if (isMigratableLegacyPreche(item)) {
+      valid.push(normalizeLegacyPreche(item));
     } else {
       rejected.push(item);
     }
