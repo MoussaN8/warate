@@ -1,13 +1,60 @@
-<!-- 1. En-tête (Logo + Branding) -->
-  <div class="flex justify-between items-center py-2">
-    <div class="flex items-center gap-2">
-      <div class="w-8 h-8 rounded-full bg-amber-500/20 flex items-center justify-center text-amber-400 border border-amber-500/30">
-        <i class="pi pi-moon text-sm"></i>
-      </div>
-      <h1 class="text-2xl font-black tracking-wide text-white italic">Waraté</h1>
+<!-- En-tête (Logo + navigation desktop + action) -->
+<div class="flex justify-between items-center gap-4 py-2">
+  <div class="flex items-center gap-2 shrink-0">
+    <div
+      class="w-8 h-8 rounded-full bg-amber-500/20 flex items-center justify-center text-amber-400 border border-amber-500/30"
+    >
+      <i class="pi pi-moon text-sm"></i>
     </div>
-    
-    <button class="w-9 h-9 rounded-full bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-400 hover:text-white transition">
-      <i class="pi pi-user text-sm"></i>
-    </button>
+    <h1 class="text-2xl font-black tracking-wide text-white italic">Waraté</h1>
   </div>
+
+  <!-- Navigation desktop : la navigation mobile reste assurée par la bottom-nav -->
+  <nav
+    class="hidden md:flex items-center gap-1 rounded-2xl border border-slate-800/80 bg-slate-900/60 p-1"
+  >
+    <a
+      routerLink="/Accueil"
+      routerLinkActive="bg-slate-800/80 text-emerald-400"
+      [routerLinkActiveOptions]="{ exact: true }"
+      class="px-3 py-1.5 rounded-xl text-[11px] font-semibold text-slate-400 hover:text-white transition"
+    >
+      Accueil
+    </a>
+    <a
+      routerLink="/khassidas"
+      routerLinkActive="bg-slate-800/80 text-emerald-400"
+      class="px-3 py-1.5 rounded-xl text-[11px] font-semibold text-slate-400 hover:text-white transition"
+    >
+      Khassidas
+    </a>
+    <a
+      routerLink="/taissir"
+      routerLinkActive="bg-slate-800/80 text-amber-400"
+      class="px-3 py-1.5 rounded-xl text-[11px] font-semibold text-slate-400 hover:text-white transition"
+    >
+      Taissir
+    </a>
+    <a
+      routerLink="/Favoris"
+      routerLinkActive="bg-slate-800/80 text-emerald-400"
+      class="px-3 py-1.5 rounded-xl text-[11px] font-semibold text-slate-400 hover:text-white transition"
+    >
+      Favoris
+    </a>
+    <a
+      routerLink="/Hors-ligne"
+      routerLinkActive="bg-slate-800/80 text-emerald-400"
+      class="px-3 py-1.5 rounded-xl text-[11px] font-semibold text-slate-400 hover:text-white transition"
+    >
+      Hors-ligne
+    </a>
+  </nav>
+
+  <button
+    class="w-9 h-9 shrink-0 rounded-full bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-400 hover:text-white transition"
+    aria-label="Profil"
+  >
+    <i class="pi pi-user text-sm"></i>
+  </button>
+</div>

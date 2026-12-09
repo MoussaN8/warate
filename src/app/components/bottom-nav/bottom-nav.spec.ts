@@ -23,10 +23,26 @@ describe('BottomNavComponent', () => {
     expect(component).toBeTruthy();
   });
 
-  it('should render the three navigation entries', () => {
+  it('should render the five navigation entries', () => {
     const compiled = fixture.nativeElement as HTMLElement;
+    const links = Array.from(compiled.querySelectorAll('nav a'));
 
-    expect(compiled.querySelectorAll('nav button').length).toBe(3);
+    expect(links.map((link) => link.textContent?.trim())).toEqual([
+      'Accueil',
+      'Khassidas',
+      'Taissir',
+      'Favoris',
+      'Hors-ligne',
+    ]);
+  });
+
+  it('should link to both libraries and keep the existing destinations', () => {
+    const compiled = fixture.nativeElement as HTMLElement;
+    const hrefs = Array.from(compiled.querySelectorAll('nav a')).map((link) =>
+      link.getAttribute('href'),
+    );
+
+    expect(hrefs).toEqual(['/Accueil', '/khassidas', '/taissir', '/Favoris', '/Hors-ligne']);
   });
 
   it('should update the active tab', () => {
