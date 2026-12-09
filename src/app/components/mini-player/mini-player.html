@@ -1,4 +1,4 @@
-@if (audioService.currentTrack$ | async; as current) {
+@if (currentTrack(); as current) {
   <!-- Floating Mini Player Bar -->
   <div
     class="fixed bottom-20 left-4 right-4 md:left-auto md:right-6 md:w-96 bg-slate-900 border border-slate-800 text-white rounded-2xl p-3 shadow-2xl z-50"
@@ -22,12 +22,14 @@
         <!-- Favoris : uniquement si la bibliothèque fournit des actions -->
         @if (actionsFor(current.library); as actions) {
           <button
-            (click)="actions.toggleFavorite(current)"
+            type="button"
+            (click)="toggleFavorite(actions, current)"
+            [attr.aria-pressed]="isCurrentFavorite()"
             aria-label="Ajouter ou retirer des favoris"
             class="text-slate-400 hover:text-rose-500 transition"
           >
             <i
-              [class]="actions.isFavorite(current) ? 'pi pi-heart-fill text-rose-500' : 'pi pi-heart'"
+              [class]="isCurrentFavorite() ? 'pi pi-heart-fill text-rose-500' : 'pi pi-heart'"
               class="text-base"
             ></i>
           </button>
@@ -35,11 +37,12 @@
 
         <!-- Play / Pause Button -->
         <button
+          type="button"
           (click)="audioService.togglePlayPause()"
-          aria-label="Lecture ou pause"
+          [attr.aria-label]="isPlaying() ? 'Mettre en pause' : 'Lire'"
           class="w-9 h-9 rounded-full bg-white text-slate-950 flex items-center justify-center font-bold hover:scale-105 active:scale-95 transition shrink-0 shadow"
         >
-          @if (audioService.isPlaying$ | async) {
+          @if (isPlaying()) {
             <i class="pi pi-pause text-xs"></i>
           } @else {
             <i class="pi pi-play text-xs ml-0.5"></i>
@@ -49,25 +52,24 @@
         <!-- Bouton Télécharger Hors-ligne : uniquement si les actions existent -->
         @if (actionsFor(current.library); as actions) {
           <button
+            type="button"
             (click)="download(actions, current)"
             aria-label="Téléchargement hors-ligne"
-            class="p-1.5 transition"
-            [class]="
-              actions.isDownloaded(current)
-                ? 'text-emerald-400'
-                : 'text-slate-400 hover:text-white'
-            "
+            [attr.aria-busy]="isCurrentDownloading()"
+            [disabled]="isCurrentDownloading()"
+            class="p-1.5 transition disabled:cursor-not-allowed disabled:opacity-50"
+            [class]="isCurrentDownloaded() ? 'text-emerald-400' : 'text-slate-400 hover:text-white'"
             [title]="
-              actions.isDownloaded(current)
-                ? 'Téléchargé hors-ligne'
-                : 'Télécharger pour l\'écoute hors-ligne'
+              isCurrentDownloading()
+                ? 'Téléchargement en cours'
+                : isCurrentDownloaded()
+                  ? 'Téléchargé hors-ligne'
+                  : 'Télécharger pour l\'écoute hors-ligne'
             "
           >
             <i
               [class]="
-                actions.isDownloaded(current)
-                  ? 'pi pi-check-circle text-sm'
-                  : 'pi pi-download text-sm'
+                isCurrentDownloaded() ? 'pi pi-check-circle text-sm' : 'pi pi-download text-sm'
               "
             ></i>
           </button>
@@ -76,6 +78,7 @@
         <!-- Bouton Fermer (Remplaçant du Next) -->
         <button
           (click)="audioService.stop()"
+          aria-label="Fermer le lecteur"
           class="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800/60 rounded-full transition"
           title="Fermer le lecteur"
         >
@@ -92,6 +95,8 @@
       <input
         type="range"
         min="0"
+        aria-label="Position de lecture"
+        [attr.aria-valuetext]="formatTime((audioService.currentTime$ | async) ?? 0)"
         [max]="(audioService.duration$ | async) ?? 0"
         [value]="(audioService.currentTime$ | async) ?? 0"
         (input)="audioService.seekTo($any($event.target).valueAsNumber)"
@@ -101,6 +106,26 @@
         {{ formatTime((audioService.duration$ | async) ?? 0) }}
       </span>
     </div>
+
+    <!-- Bandeau d'erreur de favori : action réversible, aucun masquage -->
+    @if (favoriteError(); as error) {
+      <div
+        role="alert"
+        aria-live="polite"
+        class="mt-2 flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-2.5 py-2 text-[11px] text-rose-200"
+      >
+        <i class="pi pi-exclamation-triangle text-rose-400 text-xs mt-0.5"></i>
+        <p class="flex-1 leading-snug">{{ error }}</p>
+        <button
+          type="button"
+          (click)="clearFavoriteError()"
+          aria-label="Fermer le message d'erreur des favoris"
+          class="p-0.5 text-rose-300/70 hover:text-rose-200"
+        >
+          <i class="pi pi-times text-[10px]"></i>
+        </button>
+      </div>
+    }
 
     <!-- Bandeau d'erreur audio (B7) -->
     @if (audioService.error$ | async; as error) {
@@ -119,6 +144,7 @@
               <button
                 type="button"
                 (click)="audioService.retry()"
+                aria-label="Réessayer la lecture audio"
                 class="mt-1 text-[11px] font-semibold text-rose-300 hover:text-rose-200 underline underline-offset-2"
               >
                 Réessayer
@@ -130,6 +156,44 @@
             type="button"
             (click)="audioService.clearError()"
             aria-label="Fermer le message d'erreur"
+            class="p-0.5 text-rose-300/70 hover:text-rose-200"
+          >
+            <i class="pi pi-times text-[10px]"></i>
+          </button>
+        </div>
+      }
+    }
+
+    <!-- Bandeau d'erreur de téléchargement (P8) -->
+    @if (downloadError(); as error) {
+      @if (error.trackKey === trackKey(current)) {
+        <div
+          role="alert"
+          aria-live="polite"
+          class="mt-2 flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-2.5 py-2 text-[11px] text-rose-200"
+        >
+          <i class="pi pi-exclamation-triangle text-rose-400 text-xs mt-0.5"></i>
+
+          <div class="flex-1 min-w-0">
+            <p class="leading-snug">{{ error.message }}</p>
+
+            @if (error.canRetry) {
+              <button
+                type="button"
+                (click)="retryDownload(current)"
+                [disabled]="isDownloading(current)"
+                aria-label="Réessayer le téléchargement"
+                class="mt-1 text-[11px] font-semibold text-rose-300 hover:text-rose-200 underline underline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Réessayer
+              </button>
+            }
+          </div>
+
+          <button
+            type="button"
+            (click)="clearDownloadError()"
+            aria-label="Fermer le message d'erreur de téléchargement"
             class="p-0.5 text-rose-300/70 hover:text-rose-200"
           >
             <i class="pi pi-times text-[10px]"></i>

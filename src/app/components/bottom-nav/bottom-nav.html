@@ -1,39 +1,66 @@
-<nav class="fixed bottom-0 left-0 right-0 bg-slate-900/95 backdrop-blur-md border-t border-slate-800 z-50 px-6 py-2 md:hidden">
-  <div class="flex justify-around items-center max-w-md mx-auto">
-    
+<nav
+  class="fixed bottom-0 left-0 right-0 bg-slate-900/95 backdrop-blur-md border-t border-slate-800 z-50 px-2 py-2 md:hidden"
+>
+  <div class="flex justify-around items-center max-w-md mx-auto gap-1">
     <!-- Accueil -->
-    <button 
+    <a
       routerLink="/Accueil"
       routerLinkActive="active"
       #rlaAccueil="routerLinkActive"
       [routerLinkActiveOptions]="{ exact: true }"
       [ngClass]="rlaAccueil.isActive ? 'text-emerald-400' : 'text-slate-400'"
-      class="flex flex-col items-center gap-1 transition">
+      class="flex flex-1 min-w-0 flex-col items-center gap-1 transition no-underline"
+    >
       <i class="pi pi-home text-lg"></i>
-      <span class="text-[10px] font-medium">Accueil</span>
-    </button>
+      <span class="text-[10px] font-medium truncate">Accueil</span>
+    </a>
+
+    <!-- Khassidas -->
+    <a
+      routerLink="/khassidas"
+      routerLinkActive="active"
+      #rlaKhassidas="routerLinkActive"
+      [ngClass]="rlaKhassidas.isActive ? 'text-emerald-400' : 'text-slate-400'"
+      class="flex flex-1 min-w-0 flex-col items-center gap-1 transition no-underline"
+    >
+      <i class="pi pi-book text-lg"></i>
+      <span class="text-[10px] font-medium truncate">Khassidas</span>
+    </a>
+
+    <!-- Taissir -->
+    <a
+      routerLink="/taissir"
+      routerLinkActive="active"
+      #rlaTaissir="routerLinkActive"
+      [ngClass]="rlaTaissir.isActive ? 'text-amber-400' : 'text-slate-400'"
+      class="flex flex-1 min-w-0 flex-col items-center gap-1 transition no-underline"
+    >
+      <i class="pi pi-headphones text-lg"></i>
+      <span class="text-[10px] font-medium truncate">Taissir</span>
+    </a>
 
     <!-- Favoris -->
-    <button 
+    <a
       routerLink="/Favoris"
       routerLinkActive="active"
       #rlaFavoris="routerLinkActive"
       [ngClass]="rlaFavoris.isActive ? 'text-emerald-400' : 'text-slate-400'"
-      class="flex flex-col items-center gap-1 transition">
+      class="flex flex-1 min-w-0 flex-col items-center gap-1 transition no-underline"
+    >
       <i class="pi pi-heart text-lg"></i>
-      <span class="text-[10px] font-medium">Favoris</span>
-    </button>
+      <span class="text-[10px] font-medium truncate">Favoris</span>
+    </a>
 
     <!-- Hors-ligne -->
-    <button 
+    <a
       routerLink="/Hors-ligne"
       routerLinkActive="active"
       #rlaHorsLigne="routerLinkActive"
       [ngClass]="rlaHorsLigne.isActive ? 'text-emerald-400' : 'text-slate-400'"
-      class="flex flex-col items-center gap-1 transition relative">
+      class="flex flex-1 min-w-0 flex-col items-center gap-1 transition relative no-underline"
+    >
       <i class="pi pi-download text-lg"></i>
-      <span class="text-[10px] font-medium">Hors-ligne</span>
-    </button>
-
+      <span class="text-[10px] font-medium truncate">Hors-ligne</span>
+    </a>
   </div>
 </nav>

@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError, Subject } from 'rxjs';
 
 import { AudioOfflineSources } from '../audio/audio-offline-sources';
 import { toAudioTrack } from '../audio/adapters/preche.adapter';
@@ -133,6 +133,40 @@ describe('Home', () => {
     expect(playSpy).toHaveBeenCalledWith(preches[0]);
   });
 
+  it('should start playback when a card is activated with the Enter key', () => {
+    const playSpy = vi.spyOn(prechePlayer, 'play').mockImplementation(() => undefined);
+
+    const card = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
+      '[tabindex="0"]',
+    );
+
+    expect(card).not.toBeNull();
+    expect(card?.getAttribute('role')).toBe('button');
+    expect(card?.getAttribute('tabindex')).toBe('0');
+
+    card?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+
+    expect(playSpy).toHaveBeenCalledTimes(1);
+    expect(playSpy).toHaveBeenCalledWith(preches[0]);
+  });
+
+  it('should start playback when a card is activated with the Space key', () => {
+    const playSpy = vi.spyOn(prechePlayer, 'play').mockImplementation(() => undefined);
+
+    const card = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
+      '[tabindex="0"]',
+    );
+
+    expect(card).not.toBeNull();
+
+    const event = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    card?.dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(playSpy).toHaveBeenCalledTimes(1);
+    expect(playSpy).toHaveBeenCalledWith(preches[0]);
+  });
+
   it('should delegate hero playback to the preche player with the exact preche', () => {
     const playSpy = vi.spyOn(prechePlayer, 'play').mockImplementation(() => undefined);
 
@@ -158,5 +192,119 @@ describe('Home', () => {
 
     audioService.playTrack(khassida);
     expect(component.isCurrentPlaying(preche)).toBe(false);
+  });
+
+  it('should display the error state when loading fails and not the empty state', async () => {
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [Home],
+      providers: [
+        provideRouter([]),
+        { provide: AUDIO_ELEMENT, useValue: createAudioElement() },
+        { provide: AudioOfflineSources, useValue: { for: () => null } },
+        {
+          provide: PrecheService,
+          useValue: { getPreches: () => throwError(() => new Error('network')) },
+        },
+      ],
+    }).compileComponents();
+
+    const errorFixture = TestBed.createComponent(Home);
+    errorFixture.detectChanges();
+    await errorFixture.whenStable();
+
+    const compiled = errorFixture.nativeElement as HTMLElement;
+
+    expect(errorFixture.componentInstance.errorMessage).toBe(
+      'Impossible de charger les prêches pour le moment.',
+    );
+    expect(errorFixture.componentInstance.isLoading).toBe(false);
+    expect(compiled.textContent).toContain('Impossible de charger les prêches');
+    expect(compiled.textContent).not.toContain('Aucun prêche trouvé');
+  });
+
+  it('should retry the load after an error and reach the success state', async () => {
+    TestBed.resetTestingModule();
+    let source: Subject<Preche[]> = new Subject<Preche[]>();
+    await TestBed.configureTestingModule({
+      imports: [Home],
+      providers: [
+        provideRouter([]),
+        { provide: AUDIO_ELEMENT, useValue: createAudioElement() },
+        { provide: AudioOfflineSources, useValue: { for: () => null } },
+        { provide: PrecheService, useValue: { getPreches: () => source } },
+      ],
+    }).compileComponents();
+
+    const retryFixture = TestBed.createComponent(Home);
+    retryFixture.detectChanges();
+    await retryFixture.whenStable();
+
+    const retryComponent = retryFixture.componentInstance as Home;
+
+    source.error(new Error('network'));
+    await retryFixture.whenStable();
+
+    expect(retryComponent.errorMessage).toBe('Impossible de charger les prêches pour le moment.');
+    expect(retryComponent.isLoading).toBe(false);
+
+    source = new Subject<Preche[]>();
+    retryComponent.retryLoad();
+
+    // Le début de la nouvelle tentative repasse en état de chargement.
+    expect(retryComponent.isLoading).toBe(true);
+    expect(retryComponent.errorMessage).toBeNull();
+
+    source.next(preches);
+    await retryFixture.whenStable();
+
+    expect(retryComponent.isLoading).toBe(false);
+    expect(retryComponent.errorMessage).toBeNull();
+
+    const retryCompiled = retryFixture.nativeElement as HTMLElement;
+    expect(retryCompiled.textContent).toContain('Le preche du matin');
+    expect(retryCompiled.textContent).not.toContain('Impossible de charger les prêches');
+  });
+
+  it('should keep the error state when a retry also fails', async () => {
+    TestBed.resetTestingModule();
+    let source: Subject<Preche[]> = new Subject<Preche[]>();
+    await TestBed.configureTestingModule({
+      imports: [Home],
+      providers: [
+        provideRouter([]),
+        { provide: AUDIO_ELEMENT, useValue: createAudioElement() },
+        { provide: AudioOfflineSources, useValue: { for: () => null } },
+        { provide: PrecheService, useValue: { getPreches: () => source } },
+      ],
+    }).compileComponents();
+
+    const secondFixture = TestBed.createComponent(Home);
+    secondFixture.detectChanges();
+    await secondFixture.whenStable();
+
+    const secondComponent = secondFixture.componentInstance as Home;
+
+    source.error(new Error('network'));
+    await secondFixture.whenStable();
+
+    expect(secondComponent.errorMessage).toBe('Impossible de charger les prêches pour le moment.');
+    expect(secondComponent.isLoading).toBe(false);
+
+    source = new Subject<Preche[]>();
+    secondComponent.retryLoad();
+
+    expect(secondComponent.isLoading).toBe(true);
+    expect(secondComponent.errorMessage).toBeNull();
+
+    // La seconde tentative échoue : l'état d'erreur est rétabli, jamais la liste vide.
+    source.error(new Error('network'));
+
+    expect(secondComponent.errorMessage).toBe('Impossible de charger les prêches pour le moment.');
+    expect(secondComponent.isLoading).toBe(false);
+
+    const secondCompiled = secondFixture.nativeElement as HTMLElement;
+    expect(secondCompiled.textContent).toContain('Impossible de charger les prêches');
+    expect(secondCompiled.textContent).not.toContain('Aucun prêche trouvé');
   });
 });

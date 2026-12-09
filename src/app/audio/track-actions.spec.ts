@@ -1,5 +1,7 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
+import type { DownloadOutcome } from '../model/download-outcome.model';
 import { DownloadService } from '../services/download-service';
 import { FavorisService } from '../services/favoris';
 import { PrecheTrackActions } from './preche-track-actions';
@@ -17,7 +19,19 @@ describe('TrackActionsRegistry', () => {
         },
         {
           provide: DownloadService,
-          useValue: { isDownloaded: () => false, downloadPreche: () => Promise.resolve() },
+          useValue: {
+            downloadedKeys: signal<ReadonlySet<string>>(new Set<string>()),
+            isDownloaded: () => false,
+            downloadPreche: (): Promise<DownloadOutcome> =>
+              Promise.resolve({
+                status: 'completed',
+                trackKey: 'preches:preche-1',
+                audioUrl: 'https://example.com/audio.mp3',
+                loaded: 1,
+                total: 1,
+                bytes: 1,
+              }),
+          },
         },
       ],
     });

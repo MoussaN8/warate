@@ -1,6 +1,8 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { AudioTrack } from '../model/audio-track.model';
+import { AudioTrack, audioTrackKey } from '../model/audio-track.model';
+import { createDownloadFailure, DownloadOutcome } from '../model/download-outcome.model';
 import { Preche } from '../model/preche.model';
 import { DownloadService } from '../services/download-service';
 import { FavorisService } from '../services/favoris';
@@ -28,9 +30,22 @@ function createFavorisMock() {
 }
 
 function createDownloadsMock() {
+  const downloadedKeys = signal<ReadonlySet<string>>(new Set<string>());
+  const completed = (preche: Preche): DownloadOutcome => ({
+    status: 'completed',
+    trackKey: audioTrackKey(toAudioTrack(preche)),
+    audioUrl: preche.audioUrl,
+    loaded: 1,
+    total: 1,
+    bytes: 1,
+  });
+
   return {
+    downloadedKeys,
     isDownloaded: vi.fn((_preche: Preche): boolean => true),
-    downloadPreche: vi.fn((_preche: Preche): Promise<void> => Promise.resolve()),
+    downloadPreche: vi.fn((preche: Preche): Promise<DownloadOutcome> =>
+      Promise.resolve(completed(preche)),
+    ),
   };
 }
 
@@ -83,6 +98,45 @@ describe('PrecheTrackActions', () => {
       expect(downloads.isDownloaded.mock.calls[0]?.[0]).toBe(preche);
     });
 
+    it('should expose a reactive downloaded signal derived from metadata', () => {
+      const downloaded = actions.isDownloadedSignal(track);
+
+      expect(downloaded()).toBe(false);
+
+      downloads.downloadedKeys.set(new Set([audioTrackKey(track)]));
+
+      expect(downloaded()).toBe(true);
+    });
+
+    it('should keep two tracks with independent downloaded signals', () => {
+      const other: AudioTrack = {
+        ...track,
+        id: 'preche-2',
+        audioUrl: 'https://example.com/a-2.mp3',
+      };
+      const first = actions.isDownloadedSignal(track);
+      const second = actions.isDownloadedSignal(other);
+
+      downloads.downloadedKeys.set(new Set([audioTrackKey(track)]));
+
+      expect(first()).toBe(true);
+      expect(second()).toBe(false);
+
+      downloads.downloadedKeys.set(new Set([audioTrackKey(other)]));
+
+      expect(first()).toBe(false);
+      expect(second()).toBe(true);
+    });
+
+    it('should key the downloaded signal by library:id', () => {
+      const khassida: AudioTrack = { ...track, library: 'khassidas' };
+      const downloaded = actions.isDownloadedSignal(khassida);
+
+      downloads.downloadedKeys.set(new Set([audioTrackKey(track)]));
+
+      expect(downloaded()).toBe(false);
+    });
+
     it('should delegate download with the original Preche object', () => {
       actions.download(track);
 
@@ -91,10 +145,26 @@ describe('PrecheTrackActions', () => {
     });
 
     it('should return the promise produced by DownloadService', () => {
-      const pending = Promise.resolve();
+      const pending = Promise.resolve<DownloadOutcome>({
+        status: 'completed',
+        trackKey: audioTrackKey(track),
+        audioUrl: track.audioUrl,
+        loaded: 1,
+        total: 1,
+        bytes: 1,
+      });
       downloads.downloadPreche.mockReturnValueOnce(pending);
 
       expect(actions.download(track)).toBe(pending);
+    });
+
+    it('should propagate a typed failure returned by DownloadService', async () => {
+      const failure = createDownloadFailure('network', audioTrackKey(track), track.audioUrl, {
+        canRetry: true,
+      });
+      downloads.downloadPreche.mockResolvedValueOnce(failure);
+
+      await expect(actions.download(track)).resolves.toBe(failure);
     });
 
     it('should not warn when the track is known', () => {
@@ -126,10 +196,16 @@ describe('PrecheTrackActions', () => {
       expect(warn).toHaveBeenCalledTimes(1);
     });
 
-    it('should resolve download without calling the service', async () => {
+    it('should return a typed missing-track failure without calling the service', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
-      await expect(actions.download(track)).resolves.toBeUndefined();
+      await expect(actions.download(track)).resolves.toMatchObject({
+        status: 'failed',
+        code: 'missing-track',
+        trackKey: audioTrackKey(track),
+        audioUrl: track.audioUrl,
+        canRetry: false,
+      });
       expect(downloads.downloadPreche).not.toHaveBeenCalled();
     });
 

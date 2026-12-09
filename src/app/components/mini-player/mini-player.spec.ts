@@ -1,9 +1,17 @@
+import { computed, signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { BehaviorSubject } from 'rxjs';
 
 import { TrackActions, TrackActionsRegistry } from '../../audio/track-actions';
 import { AudioTrack, audioTrackKey } from '../../model/audio-track.model';
+import { Preche } from '../../model/preche.model';
+import {
+  createDownloadFailure,
+  DownloadOutcome,
+  DownloadOutcomeFailure,
+} from '../../model/download-outcome.model';
 import { AudioError, AudioService } from '../../services/audio';
+import { FavorisService } from '../../services/favoris';
 import { MiniPlayerComponent } from './mini-player';
 
 const trackA: AudioTrack = {
@@ -23,6 +31,26 @@ const trackB: AudioTrack = {
   interprete: 'Oustaz B',
 };
 
+const trackAPreche: Preche = {
+  id: 'preche-a',
+  audioUrl: trackA.audioUrl,
+  duree: '',
+  imageUrl: 'https://example.com/image-a.jpg',
+  oustaz: 'Oustaz A',
+  theme: 'Theme A',
+  titre: 'Preche A',
+};
+
+const trackBPreche: Preche = {
+  id: 'preche-b',
+  audioUrl: trackB.audioUrl,
+  duree: '',
+  imageUrl: 'https://example.com/image-b.jpg',
+  oustaz: 'Oustaz B',
+  theme: 'Theme B',
+  titre: 'Preche B',
+};
+
 class FakeAudioService {
   currentTrack$ = new BehaviorSubject<AudioTrack | null>(null);
   isPlaying$ = new BehaviorSubject(false);
@@ -37,18 +65,48 @@ class FakeAudioService {
   clearError = vi.fn();
 }
 
-function createActions(): TrackActions & {
-  isFavorite: ReturnType<typeof vi.fn>;
-  toggleFavorite: ReturnType<typeof vi.fn>;
-  isDownloaded: ReturnType<typeof vi.fn>;
-  download: ReturnType<typeof vi.fn>;
-} {
+function createActions(
+  keys: WritableSignal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set<string>()),
+) {
   return {
     isFavorite: vi.fn((_track: AudioTrack): boolean => false),
     toggleFavorite: vi.fn((_track: AudioTrack): void => undefined),
     isDownloaded: vi.fn((_track: AudioTrack): boolean => false),
-    download: vi.fn((_track: AudioTrack): Promise<void> => Promise.resolve()),
+    isDownloadedSignal: vi.fn((track: AudioTrack) =>
+      computed(() => keys().has(audioTrackKey(track))),
+    ),
+    download: vi.fn((track: AudioTrack): Promise<DownloadOutcome> =>
+      Promise.resolve(completedOutcome(track)),
+    ),
   };
+}
+
+function completedOutcome(track: AudioTrack): DownloadOutcome {
+  return {
+    status: 'completed',
+    trackKey: audioTrackKey(track),
+    audioUrl: track.audioUrl,
+    loaded: 1,
+    total: 1,
+    bytes: 1,
+  };
+}
+
+function failedOutcome(
+  track: AudioTrack,
+  code: DownloadOutcomeFailure['code'] = 'network',
+  canRetry = true,
+): DownloadOutcomeFailure {
+  return createDownloadFailure(code, audioTrackKey(track), track.audioUrl, { canRetry });
+}
+
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((settle) => {
+    resolve = settle;
+  });
+
+  return { promise, resolve };
 }
 
 class FakeTrackActionsRegistry {
@@ -56,22 +114,33 @@ class FakeTrackActionsRegistry {
   for = vi.fn((_library: AudioTrack['library']): TrackActions | null => this.actions);
 }
 
+class FakeFavorisService {
+  favorisWarate$ = new BehaviorSubject<Preche[]>([]);
+  get isReadOnly(): boolean {
+    return false;
+  }
+  toggleFavoris = vi.fn();
+}
+
 describe('MiniPlayerComponent', () => {
   let component: MiniPlayerComponent;
   let fixture: ComponentFixture<MiniPlayerComponent>;
   let audio: FakeAudioService;
   let registry: FakeTrackActionsRegistry;
+  let favoris: FakeFavorisService;
 
   beforeEach(async () => {
     localStorage.clear();
     audio = new FakeAudioService();
     registry = new FakeTrackActionsRegistry();
+    favoris = new FakeFavorisService();
 
     await TestBed.configureTestingModule({
       imports: [MiniPlayerComponent],
       providers: [
         { provide: AudioService, useValue: audio },
         { provide: TrackActionsRegistry, useValue: registry },
+        { provide: FavorisService, useValue: favoris },
       ],
     }).compileComponents();
 
@@ -105,6 +174,31 @@ describe('MiniPlayerComponent', () => {
     return root().querySelector('button[aria-label="Fermer le message d\'erreur"]');
   }
 
+  function downloadErrorBanner(): HTMLElement | null {
+    return (
+      Array.from(root().querySelectorAll<HTMLElement>('[role="alert"]')).find(
+        (banner) =>
+          banner.querySelector(
+            'button[aria-label="Fermer le message d\'erreur de téléchargement"]',
+          ) !== null,
+      ) ?? null
+    );
+  }
+
+  function downloadRetryButton(): HTMLButtonElement | null {
+    return (
+      Array.from(downloadErrorBanner()?.querySelectorAll('button') ?? []).find(
+        (button) => button.textContent?.trim() === 'Réessayer',
+      ) ?? null
+    );
+  }
+
+  function downloadCloseButton(): HTMLButtonElement | null {
+    return root().querySelector(
+      'button[aria-label="Fermer le message d\'erreur de téléchargement"]',
+    );
+  }
+
   function favoriteButton(): HTMLButtonElement | null {
     return root().querySelector('button[aria-label="Ajouter ou retirer des favoris"]');
   }
@@ -114,7 +208,21 @@ describe('MiniPlayerComponent', () => {
   }
 
   function mainPlayButton(): HTMLButtonElement {
-    return root().querySelector('button[aria-label="Lecture ou pause"]') as HTMLButtonElement;
+    return root().querySelector(
+      'button[aria-label="Lire"], button[aria-label="Mettre en pause"]',
+    ) as HTMLButtonElement;
+  }
+
+  function closePlayerButton(): HTMLButtonElement {
+    return root().querySelector('button[aria-label="Fermer le lecteur"]') as HTMLButtonElement;
+  }
+
+  function favoriteErrorCloseButton(): HTMLButtonElement | null {
+    return root().querySelector('button[aria-label="Fermer le message d\'erreur des favoris"]');
+  }
+
+  function favoriteErrorBanner(): HTMLElement | null {
+    return favoriteErrorCloseButton()?.closest('[role="alert"]') ?? null;
   }
 
   it('should create', () => {
@@ -189,13 +297,25 @@ describe('MiniPlayerComponent', () => {
     });
 
     it('should reflect the favorite state', () => {
-      const actions = createActions();
-      actions.isFavorite.mockReturnValue(true);
-      registry.actions = actions;
+      registry.actions = createActions();
+      favoris.favorisWarate$.next([trackAPreche]);
       audio.currentTrack$.next(trackA);
       fixture.detectChanges();
 
+      expect(component.isCurrentFavorite()).toBe(true);
       expect(favoriteButton()?.querySelector('i')?.className).toContain('pi-heart-fill');
+      expect(favoriteButton()?.getAttribute('aria-pressed')).toBe('true');
+    });
+
+    it('should not be a favorite when the current track has no favorite', () => {
+      registry.actions = createActions();
+      favoris.favorisWarate$.next([]);
+      audio.currentTrack$.next(trackA);
+      fixture.detectChanges();
+
+      expect(component.isCurrentFavorite()).toBe(false);
+      expect(favoriteButton()?.querySelector('i')?.className).toContain('pi-heart');
+      expect(favoriteButton()?.getAttribute('aria-pressed')).toBe('false');
     });
 
     it('should delegate download with the generic track', () => {
@@ -210,15 +330,69 @@ describe('MiniPlayerComponent', () => {
       expect(actions.download).toHaveBeenCalledWith(trackA);
     });
 
-    it('should reflect the downloaded state', () => {
-      const actions = createActions();
-      actions.isDownloaded.mockReturnValue(true);
+    it('should reflect an already downloaded track immediately', () => {
+      const keys = signal<ReadonlySet<string>>(new Set([audioTrackKey(trackA)]));
+      const actions = createActions(keys);
       registry.actions = actions;
       audio.currentTrack$.next(trackA);
       fixture.detectChanges();
 
       expect(downloadButton()?.querySelector('i')?.className).toContain('pi-check-circle');
       expect(downloadButton()?.title).toBe('Téléchargé hors-ligne');
+    });
+
+    it('should update the download icon when metadata changes without another event', () => {
+      const keys = signal<ReadonlySet<string>>(new Set<string>());
+      const actions = createActions(keys);
+      registry.actions = actions;
+      audio.currentTrack$.next(trackA);
+      fixture.detectChanges();
+
+      expect(downloadButton()?.querySelector('i')?.className).toContain('pi-download');
+
+      keys.set(new Set([audioTrackKey(trackA)]));
+
+      expect(component.isCurrentDownloaded()).toBe(true);
+      fixture.detectChanges();
+
+      expect(downloadButton()?.querySelector('i')?.className).toContain('pi-check-circle');
+      expect(downloadButton()?.title).toBe('Téléchargé hors-ligne');
+    });
+
+    it('should revert the download icon after a successful removal', () => {
+      const keys = signal<ReadonlySet<string>>(new Set([audioTrackKey(trackA)]));
+      const actions = createActions(keys);
+      registry.actions = actions;
+      audio.currentTrack$.next(trackA);
+      fixture.detectChanges();
+
+      expect(downloadButton()?.querySelector('i')?.className).toContain('pi-check-circle');
+
+      keys.set(new Set<string>());
+      fixture.detectChanges();
+
+      expect(downloadButton()?.querySelector('i')?.className).toContain('pi-download');
+      expect(downloadButton()?.title).toBe("Télécharger pour l'écoute hors-ligne");
+    });
+
+    it('should keep downloaded states independent between tracks', () => {
+      const keys = signal<ReadonlySet<string>>(new Set([audioTrackKey(trackA)]));
+      const actions = createActions(keys);
+      registry.actions = actions;
+      audio.currentTrack$.next(trackA);
+      fixture.detectChanges();
+
+      expect(downloadButton()?.querySelector('i')?.className).toContain('pi-check-circle');
+
+      audio.currentTrack$.next(trackB);
+      fixture.detectChanges();
+
+      expect(downloadButton()?.querySelector('i')?.className).toContain('pi-download');
+
+      audio.currentTrack$.next(trackA);
+      fixture.detectChanges();
+
+      expect(downloadButton()?.querySelector('i')?.className).toContain('pi-check-circle');
     });
   });
 
@@ -379,6 +553,382 @@ describe('MiniPlayerComponent', () => {
     });
   });
 
+  describe("Bandeau d'erreur de téléchargement (P8)", () => {
+    function setupCurrentTrack(actions = createActions()) {
+      registry.actions = actions;
+      audio.currentTrack$.next(trackA);
+      fixture.detectChanges();
+      return actions;
+    }
+
+    it('should not render a download banner without an error', () => {
+      setupCurrentTrack();
+
+      expect(downloadErrorBanner()).toBeNull();
+    });
+
+    it('should render the typed failure message after a failed download', async () => {
+      const actions = setupCurrentTrack();
+      actions.download.mockResolvedValueOnce(failedOutcome(trackA, 'network'));
+
+      await component.download(actions, trackA);
+      fixture.detectChanges();
+
+      expect(downloadErrorBanner()?.textContent).toContain(
+        'La connexion a échoué pendant le téléchargement. Réessayez dans un instant.',
+      );
+    });
+
+    it('should expose accessibility attributes on the download banner', async () => {
+      const actions = setupCurrentTrack();
+      actions.download.mockResolvedValueOnce(failedOutcome(trackA, 'timeout'));
+
+      await component.download(actions, trackA);
+      fixture.detectChanges();
+
+      const banner = downloadErrorBanner();
+
+      expect(banner?.getAttribute('role')).toBe('alert');
+      expect(banner?.getAttribute('aria-live')).toBe('polite');
+      expect(downloadCloseButton()?.getAttribute('aria-label')).toBe(
+        "Fermer le message d'erreur de téléchargement",
+      );
+    });
+
+    it('should clear the download banner when the close button is clicked', async () => {
+      const actions = setupCurrentTrack();
+      actions.download.mockResolvedValueOnce(failedOutcome(trackA));
+
+      await component.download(actions, trackA);
+      fixture.detectChanges();
+      expect(downloadErrorBanner()).not.toBeNull();
+
+      downloadCloseButton()?.click();
+      fixture.detectChanges();
+
+      expect(downloadErrorBanner()).toBeNull();
+    });
+
+    it('should hide a failure that belongs to another track', async () => {
+      const actions = setupCurrentTrack();
+      actions.download.mockResolvedValueOnce(failedOutcome(trackB));
+
+      await component.download(actions, trackB);
+      fixture.detectChanges();
+
+      expect(downloadErrorBanner()).toBeNull();
+    });
+
+    it('should not confuse a track from another library with the same id', async () => {
+      const actions = setupCurrentTrack();
+      const otherLibrary = { ...trackA, library: 'khassidas' as const };
+      actions.download.mockResolvedValueOnce(failedOutcome(otherLibrary));
+
+      await component.download(actions, otherLibrary);
+      fixture.detectChanges();
+
+      expect(downloadErrorBanner()).toBeNull();
+    });
+
+    it('should clear the previous error when a new attempt starts', async () => {
+      const actions = setupCurrentTrack();
+      actions.download.mockResolvedValueOnce(failedOutcome(trackA));
+
+      await component.download(actions, trackA);
+      fixture.detectChanges();
+      expect(downloadErrorBanner()).not.toBeNull();
+
+      await component.download(actions, trackA);
+      fixture.detectChanges();
+
+      expect(downloadErrorBanner()).toBeNull();
+    });
+
+    it('should not render an error for a completed outcome', async () => {
+      const actions = setupCurrentTrack();
+      actions.download.mockResolvedValueOnce(completedOutcome(trackA));
+
+      await component.download(actions, trackA);
+      fixture.detectChanges();
+
+      expect(downloadErrorBanner()).toBeNull();
+    });
+
+    it('should not render an error for a cancelled outcome', async () => {
+      const actions = setupCurrentTrack();
+      actions.download.mockResolvedValueOnce({
+        status: 'cancelled',
+        trackKey: audioTrackKey(trackA),
+        audioUrl: trackA.audioUrl,
+        loaded: 0,
+        total: null,
+      });
+
+      await component.download(actions, trackA);
+      fixture.detectChanges();
+
+      expect(downloadErrorBanner()).toBeNull();
+    });
+
+    it('should catch an unexpected rejection and show a generic message', async () => {
+      const actions = setupCurrentTrack();
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      actions.download.mockRejectedValueOnce(new Error('boom'));
+
+      await component.download(actions, trackA);
+      fixture.detectChanges();
+
+      const text = downloadErrorBanner()?.textContent ?? '';
+
+      expect(text).toContain('Le téléchargement a échoué. Réessayez dans un instant.');
+      expect(text).not.toContain('boom');
+      expect(consoleError).toHaveBeenCalledWith('Erreur de téléchargement :', expect.any(Error));
+    });
+
+    it('should show the retry button only for a retryable failure', async () => {
+      const actions = setupCurrentTrack();
+      actions.download.mockResolvedValueOnce(failedOutcome(trackA, 'network', true));
+
+      await component.download(actions, trackA);
+      fixture.detectChanges();
+
+      expect(downloadRetryButton()).not.toBeNull();
+    });
+
+    it('should hide the retry button for a non-retryable failure', async () => {
+      const actions = setupCurrentTrack();
+      actions.download.mockResolvedValueOnce(failedOutcome(trackA, 'integrity', false));
+
+      await component.download(actions, trackA);
+      fixture.detectChanges();
+
+      expect(downloadErrorBanner()).not.toBeNull();
+      expect(downloadRetryButton()).toBeNull();
+    });
+
+    it('should retry the download, not the audio playback', async () => {
+      const actions = setupCurrentTrack();
+      actions.download.mockResolvedValueOnce(failedOutcome(trackA, 'network', true));
+
+      await component.download(actions, trackA);
+      fixture.detectChanges();
+
+      downloadRetryButton()?.click();
+
+      expect(actions.download).toHaveBeenCalledTimes(2);
+      expect(actions.download).toHaveBeenLastCalledWith(trackA);
+      expect(audio.retry).not.toHaveBeenCalled();
+    });
+
+    it('should keep the audio and download banners distinct', async () => {
+      const actions = setupCurrentTrack();
+      actions.download.mockResolvedValueOnce(failedOutcome(trackA, 'network'));
+
+      audio.error$.next({
+        code: 'decode',
+        message: 'Ce fichier audio est illisible ou endommagé.',
+        trackKey: audioTrackKey(trackA),
+        canRetry: false,
+      });
+      await component.download(actions, trackA);
+      fixture.detectChanges();
+
+      const banners = root().querySelectorAll('[role="alert"]');
+
+      expect(banners).toHaveLength(2);
+      expect(errorBanner()?.textContent).toContain('Ce fichier audio est illisible ou endommagé.');
+      expect(downloadErrorBanner()?.textContent).toContain(
+        'La connexion a échoué pendant le téléchargement.',
+      );
+
+      downloadCloseButton()?.click();
+      fixture.detectChanges();
+
+      expect(downloadErrorBanner()).toBeNull();
+      expect(errorBanner()?.textContent).toContain('Ce fichier audio est illisible ou endommagé.');
+      expect(audio.clearError).not.toHaveBeenCalled();
+    });
+
+    it('should clear the current error when the track changes', async () => {
+      const actions = setupCurrentTrack();
+      actions.download.mockResolvedValueOnce(failedOutcome(trackA));
+
+      await component.download(actions, trackA);
+      fixture.detectChanges();
+      expect(downloadErrorBanner()).not.toBeNull();
+
+      audio.currentTrack$.next(trackB);
+      fixture.detectChanges();
+
+      expect(component.downloadError()).toBeNull();
+      expect(downloadErrorBanner()).toBeNull();
+
+      audio.currentTrack$.next(trackA);
+      fixture.detectChanges();
+
+      expect(downloadErrorBanner()).toBeNull();
+    });
+
+    it('should keep the current error when another track resolves later', async () => {
+      const actions = setupCurrentTrack();
+      const firstPending = deferred<DownloadOutcome>();
+      const secondPending = deferred<DownloadOutcome>();
+      actions.download
+        .mockImplementationOnce(() => firstPending.promise)
+        .mockImplementationOnce(() => secondPending.promise);
+
+      const first = component.download(actions, trackA);
+      audio.currentTrack$.next(trackB);
+      fixture.detectChanges();
+      const second = component.download(actions, trackB);
+
+      secondPending.resolve(failedOutcome(trackB, 'timeout'));
+      await second;
+      fixture.detectChanges();
+      expect(downloadErrorBanner()?.textContent).toContain(
+        'Le téléchargement a pris trop de temps.',
+      );
+
+      firstPending.resolve(failedOutcome(trackA, 'network'));
+      await first;
+      fixture.detectChanges();
+
+      const text = downloadErrorBanner()?.textContent ?? '';
+      expect(text).toContain('Le téléchargement a pris trop de temps.');
+      expect(text).not.toContain('La connexion a échoué');
+    });
+
+    it('should not display a failure that resolves after leaving its track', async () => {
+      const actions = setupCurrentTrack();
+      const pending = deferred<DownloadOutcome>();
+      actions.download.mockReturnValueOnce(pending.promise);
+
+      const running = component.download(actions, trackA);
+      audio.currentTrack$.next(trackB);
+      fixture.detectChanges();
+
+      pending.resolve(failedOutcome(trackA));
+      await running;
+      fixture.detectChanges();
+
+      expect(component.downloadError()).toBeNull();
+      expect(downloadErrorBanner()).toBeNull();
+      expect(component.isDownloading(trackA)).toBe(false);
+    });
+
+    it('should apply an in-flight failure to its own track after leaving and returning', async () => {
+      const actions = setupCurrentTrack();
+      const pending = deferred<DownloadOutcome>();
+      actions.download.mockReturnValueOnce(pending.promise);
+
+      const running = component.download(actions, trackA);
+      audio.currentTrack$.next(trackB);
+      fixture.detectChanges();
+      audio.currentTrack$.next(trackA);
+      fixture.detectChanges();
+
+      expect(component.isDownloading(trackA)).toBe(true);
+
+      pending.resolve(failedOutcome(trackA));
+      await running;
+      fixture.detectChanges();
+
+      expect(downloadErrorBanner()?.textContent).toContain(
+        'La connexion a échoué pendant le téléchargement.',
+      );
+    });
+
+    it('should ignore a second download for the same track while pending', async () => {
+      const actions = setupCurrentTrack();
+      const pending = deferred<DownloadOutcome>();
+      actions.download.mockReturnValueOnce(pending.promise);
+
+      const first = component.download(actions, trackA);
+      const second = component.download(actions, trackA);
+
+      expect(actions.download).toHaveBeenCalledTimes(1);
+      expect(component.isDownloading(trackA)).toBe(true);
+
+      pending.resolve(completedOutcome(trackA));
+      await Promise.all([first, second]);
+
+      expect(component.isDownloading(trackA)).toBe(false);
+    });
+
+    it('should disable the download button while its request is pending', async () => {
+      const actions = setupCurrentTrack();
+      const pending = deferred<DownloadOutcome>();
+      actions.download.mockReturnValueOnce(pending.promise);
+
+      const running = component.download(actions, trackA);
+      fixture.detectChanges();
+
+      expect(downloadButton()?.disabled).toBe(true);
+      expect(downloadButton()?.getAttribute('aria-busy')).toBe('true');
+
+      pending.resolve(completedOutcome(trackA));
+      await running;
+      fixture.detectChanges();
+
+      expect(downloadButton()?.disabled).toBe(false);
+    });
+
+    it('should keep other tracks downloadable while one request is pending', async () => {
+      const actions = setupCurrentTrack();
+      const firstPending = deferred<DownloadOutcome>();
+      const secondPending = deferred<DownloadOutcome>();
+      actions.download
+        .mockImplementationOnce(() => firstPending.promise)
+        .mockImplementationOnce(() => secondPending.promise);
+
+      const first = component.download(actions, trackA);
+      const second = component.download(actions, trackB);
+
+      expect(actions.download).toHaveBeenCalledTimes(2);
+      expect(component.isDownloading(trackA)).toBe(true);
+      expect(component.isDownloading(trackB)).toBe(true);
+
+      firstPending.resolve(completedOutcome(trackA));
+      secondPending.resolve(completedOutcome(trackB));
+      await Promise.all([first, second]);
+
+      expect(component.isDownloading(trackA)).toBe(false);
+      expect(component.isDownloading(trackB)).toBe(false);
+    });
+
+    it('should not reopen a dismissed banner when the in-flight attempt fails', async () => {
+      const actions = setupCurrentTrack();
+      const pending = deferred<DownloadOutcome>();
+      actions.download.mockReturnValueOnce(pending.promise);
+
+      const running = component.download(actions, trackA);
+      component.clearDownloadError();
+
+      pending.resolve(failedOutcome(trackA));
+      await running;
+      fixture.detectChanges();
+
+      expect(downloadErrorBanner()).toBeNull();
+    });
+
+    it('should give distinct accessible names to both retry buttons', async () => {
+      const actions = setupCurrentTrack();
+      actions.download.mockResolvedValueOnce(failedOutcome(trackA));
+
+      audio.error$.next({
+        code: 'network',
+        message: 'Erreur réseau.',
+        trackKey: audioTrackKey(trackA),
+        canRetry: true,
+      });
+      await component.download(actions, trackA);
+      fixture.detectChanges();
+
+      expect(retryButton()?.getAttribute('aria-label')).toBe('Réessayer la lecture audio');
+      expect(downloadRetryButton()?.getAttribute('aria-label')).toBe('Réessayer le téléchargement');
+    });
+  });
+
   describe('Bouton principal avec une erreur (B7)', () => {
     it('should only delegate to togglePlayPause() for a non-retryable error', () => {
       audio.currentTrack$.next(trackA);
@@ -414,6 +964,159 @@ describe('MiniPlayerComponent', () => {
       expect(audio.togglePlayPause).toHaveBeenCalledTimes(1);
       // Le composant ne duplique pas la logique de retry : le service décide.
       expect(audio.retry).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Favori réactif du MiniPlayer (P10.2)', () => {
+    it('should become a favorite when the favori list is updated without changing the track', () => {
+      registry.actions = createActions();
+      favoris.favorisWarate$.next([]);
+      audio.currentTrack$.next(trackA);
+      fixture.detectChanges();
+
+      expect(component.isCurrentFavorite()).toBe(false);
+
+      favoris.favorisWarate$.next([trackAPreche]);
+      fixture.detectChanges();
+
+      expect(component.isCurrentFavorite()).toBe(true);
+      expect(favoriteButton()?.querySelector('i')?.className).toContain('pi-heart-fill');
+    });
+
+    it('should stop being a favorite when the favori is removed', () => {
+      registry.actions = createActions();
+      favoris.favorisWarate$.next([trackAPreche]);
+      audio.currentTrack$.next(trackA);
+      fixture.detectChanges();
+
+      expect(component.isCurrentFavorite()).toBe(true);
+      expect(favoriteButton()?.querySelector('i')?.className).toContain('pi-heart-fill');
+
+      favoris.favorisWarate$.next([]);
+      fixture.detectChanges();
+
+      expect(component.isCurrentFavorite()).toBe(false);
+      expect(favoriteButton()?.querySelector('i')?.className).toContain('pi-heart');
+      expect(favoriteButton()?.getAttribute('aria-pressed')).toBe('false');
+    });
+
+    it('should reflect the favorite state of a newly played track', () => {
+      registry.actions = createActions();
+      favoris.favorisWarate$.next([trackAPreche]);
+      audio.currentTrack$.next(trackB);
+      fixture.detectChanges();
+
+      expect(component.isCurrentFavorite()).toBe(false);
+
+      audio.currentTrack$.next(trackA);
+      fixture.detectChanges();
+
+      expect(component.isCurrentFavorite()).toBe(true);
+    });
+
+    it('should not require actions to read the favorite state', () => {
+      registry.actions = null;
+      favoris.favorisWarate$.next([trackAPreche]);
+      audio.currentTrack$.next(trackA);
+      fixture.detectChanges();
+
+      expect(favoriteButton()).toBeNull();
+      expect(component.isCurrentFavorite()).toBe(true);
+    });
+  });
+
+  describe('Erreur de favori (P10.3)', () => {
+    it('should keep the favorite state and report a storage error when toggling fails', () => {
+      const actions = createActions();
+      actions.toggleFavorite.mockImplementation(() => {
+        throw new Error('read-only');
+      });
+      registry.actions = actions;
+      favoris.favorisWarate$.next([]);
+      audio.currentTrack$.next(trackA);
+      fixture.detectChanges();
+
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      favoriteButton()?.click();
+      fixture.detectChanges();
+
+      expect(consoleError).toHaveBeenCalledWith(
+        'Erreur lors de la mise à jour du favori :',
+        expect.any(Error),
+      );
+      expect(component.isCurrentFavorite()).toBe(false);
+      expect(favoriteButton()?.getAttribute('aria-pressed')).toBe('false');
+      expect(favoriteErrorBanner()?.textContent).toContain(
+        'Impossible de mettre à jour vos favoris',
+      );
+
+      favoriteErrorCloseButton()?.click();
+      fixture.detectChanges();
+
+      expect(favoriteErrorBanner()).toBeNull();
+
+      consoleError.mockRestore();
+    });
+  });
+
+  describe('Accessibilité du MiniPlayer (P10.2)', () => {
+    it('should expose an accessible close label for the player', () => {
+      audio.currentTrack$.next(trackA);
+      fixture.detectChanges();
+
+      const close = closePlayerButton();
+
+      expect(close).not.toBeNull();
+      expect(close?.getAttribute('aria-label')).toBe('Fermer le lecteur');
+    });
+
+    it('should expose an accessible label on the favorite button', () => {
+      registry.actions = createActions();
+      audio.currentTrack$.next(trackA);
+      fixture.detectChanges();
+
+      expect(favoriteButton()?.getAttribute('aria-label')).toBe('Ajouter ou retirer des favoris');
+      expect(favoriteButton()?.getAttribute('aria-pressed')).toBe('false');
+    });
+
+    it('should give every visible player control a non-empty accessible name', () => {
+      registry.actions = createActions();
+      audio.currentTrack$.next(trackA);
+      fixture.detectChanges();
+
+      const buttons = Array.from(root().querySelectorAll('button'));
+
+      expect(buttons).toHaveLength(4);
+
+      for (const button of buttons) {
+        expect(button.getAttribute('aria-label')?.trim()).toBeTruthy();
+      }
+    });
+
+    it('should expose a state-accurate play/pause accessible name', () => {
+      audio.currentTrack$.next(trackA);
+      audio.isPlaying$.next(false);
+      fixture.detectChanges();
+
+      expect(mainPlayButton().getAttribute('aria-label')).toBe('Lire');
+
+      audio.isPlaying$.next(true);
+      fixture.detectChanges();
+
+      expect(mainPlayButton().getAttribute('aria-label')).toBe('Mettre en pause');
+    });
+
+    it('should expose an accessible name and value text on the progress slider', () => {
+      audio.currentTrack$.next(trackA);
+      audio.currentTime$.next(65);
+      fixture.detectChanges();
+
+      const slider = root().querySelector<HTMLInputElement>('input[type="range"]');
+
+      expect(slider).not.toBeNull();
+      expect(slider?.getAttribute('aria-label')).toBe('Position de lecture');
+      expect(slider?.getAttribute('aria-valuetext')).toBe('1:05');
     });
   });
 });

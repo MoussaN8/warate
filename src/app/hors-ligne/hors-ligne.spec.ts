@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
 
 import { AudioOfflineSources } from '../audio/audio-offline-sources';
 import { toAudioTrack } from '../audio/adapters/preche.adapter';
@@ -7,6 +8,7 @@ import { PrechePlayer } from '../audio/preche-player';
 import { AudioTrack } from '../model/audio-track.model';
 import { Preche } from '../model/preche.model';
 import { AUDIO_ELEMENT, AudioService } from '../services/audio';
+import { DownloadService } from '../services/download-service';
 import { HorsLigne } from './hors-ligne';
 
 const preche: Preche = {
@@ -45,20 +47,28 @@ function createAudioElement(): HTMLAudioElement {
   } as unknown as HTMLAudioElement;
 }
 
+class FakeDownloadService {
+  downloadedPreche$ = new BehaviorSubject<Preche[]>([]);
+  storageStatus = { availability: 'available' };
+}
+
 describe('HorsLigne', () => {
   let component: HorsLigne;
   let fixture: ComponentFixture<HorsLigne>;
   let prechePlayer: PrechePlayer;
   let audioService: AudioService;
+  let downloadService: FakeDownloadService;
 
   beforeEach(async () => {
     localStorage.clear();
+    downloadService = new FakeDownloadService();
     await TestBed.configureTestingModule({
       imports: [HorsLigne],
       providers: [
         provideRouter([]),
         { provide: AUDIO_ELEMENT, useValue: createAudioElement() },
         { provide: AudioOfflineSources, useValue: { for: () => null } },
+        { provide: DownloadService, useValue: downloadService },
       ],
     }).compileComponents();
 
@@ -93,6 +103,65 @@ describe('HorsLigne', () => {
     expect(playSpy).toHaveBeenCalledWith(preche);
   });
 
+  it('should start playback when a downloaded card is activated with the Enter key', () => {
+    const playSpy = vi.spyOn(prechePlayer, 'play').mockImplementation(() => undefined);
+
+    downloadService.downloadedPreche$.next([preche]);
+    fixture.detectChanges();
+
+    const card = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
+      '[tabindex="0"]',
+    );
+
+    expect(card).not.toBeNull();
+    expect(card?.getAttribute('role')).toBe('button');
+    expect(card?.getAttribute('tabindex')).toBe('0');
+
+    card?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+
+    expect(playSpy).toHaveBeenCalledTimes(1);
+    expect(playSpy).toHaveBeenCalledWith(preche);
+  });
+
+  it('should start playback when a downloaded card is activated with the Space key', () => {
+    const playSpy = vi.spyOn(prechePlayer, 'play').mockImplementation(() => undefined);
+
+    downloadService.downloadedPreche$.next([preche]);
+    fixture.detectChanges();
+
+    const card = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
+      '[tabindex="0"]',
+    );
+
+    expect(card).not.toBeNull();
+
+    const event = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    card?.dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(playSpy).toHaveBeenCalledTimes(1);
+    expect(playSpy).toHaveBeenCalledWith(preche);
+  });
+
+  it('should not start playback when a nested control is activated on a downloaded card', () => {
+    const playSpy = vi.spyOn(prechePlayer, 'play').mockImplementation(() => undefined);
+
+    downloadService.downloadedPreche$.next([preche]);
+    fixture.detectChanges();
+
+    const card = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
+      '[tabindex="0"]',
+    );
+    const removeButton = card?.querySelector('button');
+
+    expect(card).not.toBeNull();
+    expect(removeButton).not.toBeNull();
+
+    removeButton?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+
+    expect(playSpy).not.toHaveBeenCalled();
+  });
+
   it('should identify the current track with the projected preche track', () => {
     const isCurrentTrackSpy = vi.spyOn(audioService, 'isCurrentTrack').mockReturnValue(true);
 
@@ -108,5 +177,31 @@ describe('HorsLigne', () => {
 
     audioService.playTrack(khassida);
     expect(component.isCurrentPlaying(preche)).toBe(false);
+  });
+
+  it('should display the storage unavailable state instead of the empty list', async () => {
+    TestBed.resetTestingModule();
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('access denied');
+    });
+
+    await TestBed.configureTestingModule({
+      imports: [HorsLigne],
+      providers: [
+        provideRouter([]),
+        { provide: AUDIO_ELEMENT, useValue: createAudioElement() },
+        { provide: AudioOfflineSources, useValue: { for: () => null } },
+      ],
+    }).compileComponents();
+
+    const unavailableFixture = TestBed.createComponent(HorsLigne);
+    unavailableFixture.detectChanges();
+    await unavailableFixture.whenStable();
+
+    const compiled = unavailableFixture.nativeElement as HTMLElement;
+
+    expect(unavailableFixture.componentInstance.isStorageUnavailable).toBe(true);
+    expect(compiled.textContent).toContain('indisponibles');
+    expect(compiled.textContent).not.toContain('Aucun prêche téléchargé');
   });
 });

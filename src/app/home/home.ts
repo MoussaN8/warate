@@ -34,8 +34,14 @@ export class Home implements OnInit {
   searchQuery: string = '';
   selectedOustaz: string = '';
   isLoading: boolean = true;
+  errorMessage: string | null = null;
 
   ngOnInit(): void {
+    this.loadPreches();
+  }
+
+  /** Charge les prêches depuis Firestore puis applique les filtres en cours. */
+  loadPreches(): void {
     this.precheService.getPreches().subscribe({
       next: (data) => {
         this.allPreches = data;
@@ -55,19 +61,53 @@ export class Home implements OnInit {
 
         this.applyFilter();
         this.isLoading = false;
+        this.errorMessage = null;
 
         // 3. Forcer la mise à jour du composant dès que les données sont là !
         this.cdr.detectChanges();
       },
       error: (err) => {
         console.error('Erreur lors du chargement des prêches :', err);
+        // L'erreur est distinguée de la liste vide : aucun résultat ne doit être
+        // interprété comme « aucun prêche trouvé ».
+        this.errorMessage = 'Impossible de charger les prêches pour le moment.';
         this.isLoading = false;
       },
     });
   }
 
+  /** Relance le chargement après une erreur explicite. */
+  retryLoad(): void {
+    this.errorMessage = null;
+    // Au début de chaque nouvelle tentative : on repart d'un état de chargement
+    // propre, jamais d'une liste vide ou d'une erreur périmée.
+    this.isLoading = true;
+    this.loadPreches();
+  }
+
   play(preche: Preche): void {
     this.prechePlayer.play(preche);
+  }
+
+  /**
+   * Demarrage de la lecture via clavier (Entrée/Espace) sur une carte.
+   * Les evenements issus d'un controle imbrique sont ignores.
+   */
+  onCardKeydown(event: KeyboardEvent, preche: Preche): void {
+    if (event.target !== event.currentTarget) {
+      return;
+    }
+
+    if (event.key !== 'Enter' && event.key !== ' ') {
+      return;
+    }
+
+    if (event.key === ' ') {
+      // Espace : preventDefault evite le scroll de page.
+      event.preventDefault();
+    }
+
+    this.play(preche);
   }
 
   toggleHeroPlay(preche: Preche): void {

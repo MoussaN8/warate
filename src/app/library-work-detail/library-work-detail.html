@@ -1,0 +1,231 @@
+<div class="min-h-screen text-slate-100 p-4 pb-28 max-w-5xl mx-auto space-y-6">
+  <!-- Navigation desktop -->
+  <app-navbar />
+
+  <!-- Retour vers la bibliothèque d'origine -->
+  <a
+    [routerLink]="['/', library]"
+    class="inline-flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900/60 px-4 py-2 text-[11px] font-semibold text-slate-300 transition hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+    data-testid="back-to-library"
+  >
+    <i class="pi pi-arrow-left text-[10px]"></i>
+    Retour à la bibliothèque
+  </a>
+
+  @if (status === 'loading') {
+    <!-- État de chargement de l'œuvre -->
+    <div
+      class="flex flex-col items-center justify-center rounded-3xl border border-slate-800/60 bg-slate-900/40 px-4 py-24 text-center"
+      data-testid="work-loading"
+    >
+      <div
+        class="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-slate-800/80 text-slate-500"
+      >
+        <i class="pi pi-spinner pi-spin text-2xl text-emerald-400"></i>
+      </div>
+      <h2 class="text-sm font-semibold text-white">Chargement de l’œuvre…</h2>
+    </div>
+  } @else if (status === 'not-found') {
+    <!-- Œuvre inexistante : distincte d'une œuvre sans récitation -->
+    <div
+      class="flex flex-col items-center justify-center rounded-3xl border border-slate-800/60 bg-slate-900/40 px-4 py-24 text-center"
+      data-testid="work-not-found"
+    >
+      <div
+        class="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-slate-800/80 text-slate-500"
+      >
+        <i class="pi pi-book-open text-2xl text-slate-400"></i>
+      </div>
+      <h2 class="text-sm font-semibold text-white">Œuvre introuvable</h2>
+      <p class="mt-1 max-w-xs text-[11px] leading-relaxed text-slate-400">
+        Cette œuvre n'existe pas ou n'appartient pas à la bibliothèque demandée.
+      </p>
+      <a
+        [routerLink]="['/', library]"
+        class="mt-4 rounded-full border border-slate-800 bg-slate-900/60 px-5 py-2 text-xs font-semibold text-slate-300 transition hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+        data-testid="work-not-found-back"
+      >
+        Retour à la bibliothèque
+      </a>
+    </div>
+  } @else if (status === 'error') {
+    <!-- État d'erreur : distinct de l'état vide -->
+    <div
+      class="flex flex-col items-center justify-center rounded-3xl border border-slate-800/60 bg-slate-900/40 px-4 py-24 text-center"
+      data-testid="work-error"
+    >
+      <div
+        class="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-slate-800/80 text-slate-500"
+      >
+        <i class="pi pi-exclamation-triangle text-2xl text-slate-400"></i>
+      </div>
+      <h2 class="text-sm font-semibold text-white">Œuvre indisponible</h2>
+      <p class="mt-1 max-w-xs text-[11px] leading-relaxed text-slate-400">
+        {{ errorMessage }}
+      </p>
+      <button
+        type="button"
+        (click)="retryLoad()"
+        class="mt-4 rounded-full bg-emerald-500 px-5 py-2 text-xs font-bold text-slate-950 transition hover:bg-amber-400"
+        data-testid="work-error-retry"
+      >
+        Réessayer
+      </button>
+    </div>
+  } @else if (work) {
+    <!-- En-tête de l'œuvre -->
+    <header
+      class="relative overflow-hidden rounded-3xl border border-slate-800 bg-slate-900/60 p-5"
+      data-testid="work-header"
+    >
+      <div
+        class="pointer-events-none absolute inset-0 bg-gradient-to-br from-emerald-500/10 via-transparent to-amber-500/10"
+      ></div>
+
+      <div class="relative flex flex-col gap-5 sm:flex-row sm:items-center">
+        <div
+          class="relative flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-700/60 bg-slate-800 shadow-md"
+          data-testid="work-cover"
+        >
+          @if (work.imageUrl) {
+            <img
+              [src]="work.imageUrl"
+              [alt]="work.titre"
+              class="h-full w-full object-cover"
+              loading="lazy"
+            />
+          } @else {
+            <i class="pi pi-book text-3xl text-slate-500"></i>
+          }
+        </div>
+
+        <div class="min-w-0 flex-1 space-y-2">
+          <span
+            class="inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-widest"
+            [ngClass]="
+              isKhassidas
+                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+            "
+          >
+            {{ work.categorie }}
+          </span>
+
+          <h1 class="text-2xl font-black tracking-tight text-white" data-testid="work-title">
+            {{ work.titre }}
+          </h1>
+
+          <p class="flex items-center gap-2 text-sm text-slate-300">
+            <i class="pi pi-pen-to-square text-xs text-slate-400"></i>
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              Auteur
+            </span>
+            <span class="truncate text-xs font-semibold text-white">{{ work.auteur }}</span>
+          </p>
+        </div>
+      </div>
+    </header>
+
+    <!-- Section des récitations -->
+    <section class="space-y-4" data-testid="recitations-section">
+      <div class="flex items-baseline justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-bold text-white">Récitations</h2>
+          <p class="mt-1 text-xs text-slate-400">
+            {{ tracks.length }} récitation{{ tracks.length > 1 ? 's' : '' }} associée{{
+              tracks.length > 1 ? 's' : ''
+            }}
+          </p>
+        </div>
+      </div>
+
+      @if (tracks.length === 0) {
+        <div
+          class="flex flex-col items-center justify-center rounded-3xl border border-slate-800/60 bg-slate-900/40 px-4 py-16 text-center"
+          data-testid="recitations-empty"
+        >
+          <i class="pi pi-users mb-2 text-2xl text-slate-600"></i>
+          <h3 class="text-xs font-semibold text-white">Aucune récitation disponible</h3>
+          <p class="mt-1 text-[11px] text-slate-400">
+            Cette œuvre reste consultable, aucune récitation n'est encore rattachée.
+          </p>
+        </div>
+      } @else {
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          @for (entry of tracks; track entry.track.id) {
+            <article
+              class="flex items-center gap-3.5 rounded-2xl border border-slate-800/80 bg-slate-900/60 p-3.5"
+              data-testid="recitation-card"
+            >
+              <div
+                class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-700/60 bg-slate-800"
+                data-testid="recitation-recitant"
+              >
+                @if (entry.recitant.imageUrl) {
+                  <img
+                    [src]="entry.recitant.imageUrl"
+                    [alt]="entry.recitant.nom"
+                    class="h-full w-full object-cover"
+                    loading="lazy"
+                  />
+                } @else {
+                  <i
+                    class="pi text-lg text-slate-500"
+                    [ngClass]="entry.recitant.type === 'group' ? 'pi-users' : 'pi-user'"
+                  ></i>
+                }
+              </div>
+
+              <div class="min-w-0 flex-1">
+                @if (entry.display.recordingLabel) {
+                  <p
+                    class="truncate text-xs font-semibold text-white"
+                    data-testid="recitation-label"
+                  >
+                    {{ entry.display.recordingLabel }}
+                  </p>
+                }
+
+                <p
+                  class="mt-0.5 truncate text-[11px] text-slate-400"
+                  data-testid="recitation-recitant-name"
+                >
+                  {{ entry.recitant.nom }}
+                </p>
+
+                <div class="mt-2 flex flex-wrap items-center gap-2">
+                  <span
+                    class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider"
+                    [ngClass]="
+                      entry.recitant.type === 'group'
+                        ? 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+                        : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                    "
+                  >
+                    <i
+                      class="pi"
+                      [ngClass]="entry.recitant.type === 'group' ? 'pi-users' : 'pi-user'"
+                    ></i>
+                    {{ entry.recitant.type === 'group' ? 'Groupe' : 'Individuel' }}
+                  </span>
+
+                  @if (entry.display.duration) {
+                    <span
+                      class="inline-flex items-center gap-1 rounded-full border border-slate-800 bg-slate-900 px-2 py-0.5 text-[9px] font-semibold text-slate-400"
+                    >
+                      <i class="pi pi-clock text-[8px]"></i>
+                      {{ entry.display.duration }}
+                    </span>
+                  }
+                </div>
+              </div>
+            </article>
+          }
+        </div>
+      }
+    </section>
+  }
+</div>
+
+<!-- Navigation fixe PWA sur mobile -->
+<app-bottom-nav />

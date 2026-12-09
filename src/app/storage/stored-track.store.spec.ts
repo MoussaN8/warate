@@ -1,7 +1,7 @@
 import { AudioTrack } from '../model/audio-track.model';
 import { Preche } from '../model/preche.model';
 import { StoredTrack, StoredTrackCollection } from '../model/stored-track.model';
-import { toStoredTrackFromPreche } from './stored-track.mapper';
+import { toStoredTrackFromLegacyPreche, toStoredTrackFromPreche } from './stored-track.mapper';
 import { isStoredTrackCollection } from './stored-track.validators';
 import { StoredTrackStore, StoredTrackStorageError } from './stored-track.store';
 
@@ -146,13 +146,134 @@ describe('StoredTrackStore', () => {
   });
 
   it('should ignore isHero when converting legacy entries', () => {
-    localStorage.setItem(KEY, JSON.stringify([{ ...precheA, isHero: true }]));
+    for (const isHero of [true, false, null, 'true', 1, {}, []]) {
+      localStorage.clear();
+      localStorage.setItem(KEY, JSON.stringify([{ ...precheA, isHero }]));
+
+      const read = store.load();
+      const stored = read.collection.items[0];
+
+      expect(stored?.track).not.toHaveProperty('isHero');
+      expect(stored).not.toHaveProperty('isHero');
+      expect(read.rejected).toEqual([]);
+    }
+  });
+
+  it('should migrate legacy entries with blank display fields', () => {
+    const blank = { ...precheA, duree: '', imageUrl: '', oustaz: '', theme: '' };
+    localStorage.setItem(KEY, JSON.stringify([blank]));
+
+    const read = store.load();
+
+    expect(read.state).toBe('legacy');
+    expect(read.collection.items).toEqual([toStoredTrackFromLegacyPreche(blank)]);
+    expect(read.collection.items[0]).not.toHaveProperty('display');
+    expect(read.collection.items[0]?.track).not.toHaveProperty('interprete');
+    expect(read.collection.items[0]?.track).not.toHaveProperty('imageUrl');
+    expect(read.rejected).toEqual([]);
+
+    const migration = store.migrate();
+
+    expect(migration.outcome).toBe('migrated');
+    expect(readJson(KEY)).toEqual(read.collection);
+  });
+
+  it('should migrate legacy entries with missing display fields', () => {
+    const { duree, imageUrl, oustaz, theme, ...missing } = precheA;
+    localStorage.setItem(KEY, JSON.stringify([missing]));
+
+    const read = store.load();
+
+    expect(read.state).toBe('legacy');
+    expect(read.collection.items).toEqual([
+      toStoredTrackFromLegacyPreche(missing as unknown as Preche),
+    ]);
+    expect(read.collection.items[0]).not.toHaveProperty('display');
+    expect(read.rejected).toEqual([]);
+
+    const migration = store.migrate();
+
+    expect(migration.outcome).toBe('migrated');
+    expect(readJson(KEY)).toEqual(read.collection);
+  });
+
+  it('should migrate legacy entries with null display fields', () => {
+    const nullable = {
+      ...precheA,
+      duree: null,
+      imageUrl: null,
+      oustaz: null,
+      theme: null,
+    };
+    localStorage.setItem(KEY, JSON.stringify([nullable]));
+
+    const read = store.load();
+
+    expect(read.state).toBe('legacy');
+    expect(read.collection.items).toEqual([
+      toStoredTrackFromLegacyPreche(nullable as unknown as Preche),
+    ]);
+    expect(read.collection.items[0]).not.toHaveProperty('display');
+    expect(read.rejected).toEqual([]);
+
+    const migration = store.migrate();
+
+    expect(migration.outcome).toBe('migrated');
+    expect(readJson(KEY)).toEqual(read.collection);
+  });
+
+  it('should migrate partial display fields and omit only the blank ones', () => {
+    const partial = { ...precheA, duree: '', theme: null, imageUrl: '' };
+    localStorage.setItem(KEY, JSON.stringify([partial]));
 
     const read = store.load();
     const stored = read.collection.items[0];
 
-    expect(stored?.track).not.toHaveProperty('isHero');
-    expect(stored).not.toHaveProperty('isHero');
+    expect(stored?.track.interprete).toBe(precheA.oustaz);
+    expect(stored?.track.imageUrl).toBeUndefined();
+    expect(stored?.display).toEqual({ author: precheA.oustaz });
+    expect(read.rejected).toEqual([]);
+  });
+
+  it('should quarantine an invalid identity or title and preserve the raw value', () => {
+    const invalidId = { ...precheA, id: '' };
+    const invalidAudioUrl = { ...precheA, audioUrl: 42 };
+    const invalidTitre = { ...precheA, titre: null };
+    localStorage.setItem(KEY, JSON.stringify([precheA, invalidId, invalidAudioUrl, invalidTitre]));
+
+    const read = store.load();
+
+    expect(read.state).toBe('legacy');
+    expect(read.collection.items).toEqual([toStoredTrackFromLegacyPreche(precheA)]);
+    expect(read.rejected).toEqual([invalidId, invalidAudioUrl, invalidTitre]);
+
+    const migration = store.migrate();
+
+    expect(migration.outcome).toBe('migrated');
+    expect(readJson(KEY)).toEqual(read.collection);
+
+    const quarantine = readQuarantine(store);
+    expect(quarantine.entries).toEqual([
+      { reason: 'invalid-legacy', value: invalidId },
+      { reason: 'invalid-legacy', value: invalidAudioUrl },
+      { reason: 'invalid-legacy', value: invalidTitre },
+    ]);
+  });
+
+  it('should remain idempotent for legacy entries with incomplete display fields', () => {
+    const incomplete = { ...precheA, duree: '', oustaz: null };
+    localStorage.setItem(KEY, JSON.stringify([incomplete]));
+
+    const first = store.migrate();
+    const storedAfterFirst = localStorage.getItem(KEY);
+
+    const second = store.migrate();
+
+    expect(first.outcome).toBe('migrated');
+    expect(second.outcome).toBe('unchanged');
+    expect(second.collection).toEqual(first.collection);
+    expect(localStorage.getItem(KEY)).toBe(storedAfterFirst);
+    expect(localStorage.getItem(store.quarantineKey)).toBeNull();
   });
 
   it('should isolate invalid legacy entries and keep them in quarantine', () => {
@@ -850,6 +971,27 @@ describe('StoredTrackStore', () => {
       expect(migration.outcome).toBe('recovered');
       expect(migration.restore?.succeeded).toBe(true);
       expect(readJson(KEY)).toEqual(collectionOf(precheA, precheB));
+      expect(localStorage.getItem(store.backupKey)).toBeNull();
+      expect(quarantineOf(store)).toBeNull();
+    });
+
+    it('restaure un backup legacy dont les champs d’affichage sont incomplets', () => {
+      const blank = { ...precheA, duree: '', imageUrl: '', oustaz: '', theme: '' };
+      const { duree, imageUrl, oustaz, theme, ...missing } = precheB;
+      const backupRaw = JSON.stringify([blank, missing]);
+      localStorage.setItem(store.backupKey, backupRaw);
+
+      const migration = store.migrate();
+
+      expect(migration.outcome).toBe('recovered');
+      expect(migration.restore?.succeeded).toBe(true);
+      expect(readJson(KEY)).toEqual({
+        version: 2,
+        items: [
+          toStoredTrackFromLegacyPreche(blank),
+          toStoredTrackFromLegacyPreche(missing as unknown as Preche),
+        ],
+      });
       expect(localStorage.getItem(store.backupKey)).toBeNull();
       expect(quarantineOf(store)).toBeNull();
     });

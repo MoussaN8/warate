@@ -3,7 +3,10 @@ import { TestBed } from '@angular/core/testing';
 import { audioTrackKey } from '../model/audio-track.model';
 import { Preche } from '../model/preche.model';
 import { StoredTrack, StoredTrackCollection } from '../model/stored-track.model';
-import { toStoredTrackFromPreche } from '../storage/stored-track.mapper';
+import {
+  toStoredTrackFromLegacyPreche,
+  toStoredTrackFromPreche,
+} from '../storage/stored-track.mapper';
 import { StoredTrackStorageError } from '../storage/stored-track.store';
 import { FavorisService } from './favoris';
 
@@ -146,6 +149,95 @@ describe('FavorisService', () => {
       expect(readCollection()).toEqual(collectionOf(precheA, precheB));
       expect(localStorage.getItem(QUARANTINE_KEY)).toBeNull();
       expect(localStorage.getItem(BACKUP_KEY)).toBeNull();
+    });
+
+    it('should migrate legacy favorites with blank, missing or null display fields', () => {
+      const blank = { ...precheA, duree: '', imageUrl: '', oustaz: '', theme: '' };
+      const { duree, imageUrl, oustaz, theme, ...missing } = precheB;
+      const nullable = {
+        ...precheC,
+        duree: null,
+        imageUrl: null,
+        oustaz: null,
+        theme: null,
+      };
+      localStorage.setItem(KEY, JSON.stringify([blank, missing, nullable]));
+
+      const service = new FavorisService();
+
+      expect(service.getFavoris()).toEqual([
+        blank,
+        { ...precheB, duree: '', imageUrl: '', oustaz: '', theme: '' },
+        { ...precheC, duree: '', imageUrl: '', oustaz: '', theme: '' },
+      ]);
+      expect(readCollection()).toEqual({
+        version: 2,
+        items: [
+          toStoredTrackFromLegacyPreche(blank),
+          toStoredTrackFromLegacyPreche(missing as unknown as Preche),
+          toStoredTrackFromLegacyPreche(nullable as unknown as Preche),
+        ],
+      });
+      expect(localStorage.getItem(QUARANTINE_KEY)).toBeNull();
+      expect(localStorage.getItem(BACKUP_KEY)).toBeNull();
+    });
+
+    it('should accept a legacy favorite whose isHero is null or unexpected', () => {
+      for (const isHero of [null, 'true', 1, {}, []]) {
+        localStorage.clear();
+        localStorage.setItem(KEY, JSON.stringify([{ ...precheA, isHero }]));
+
+        const service = new FavorisService();
+
+        expect(service.getFavoris()).toEqual([precheA]);
+        expect(localStorage.getItem(QUARANTINE_KEY)).toBeNull();
+      }
+    });
+
+    it('should keep toggleFavoris usable after migrating incomplete legacy favorites', () => {
+      const incomplete = { ...precheA, duree: '', oustaz: null };
+      localStorage.setItem(KEY, JSON.stringify([incomplete]));
+
+      const service = new FavorisService();
+
+      expect(service.isFavoris(precheA)).toBe(true);
+
+      service.toggleFavoris(precheC);
+
+      expect(service.getFavoris()).toEqual([{ ...precheA, duree: '', oustaz: '' }, precheC]);
+      expect(readCollection()).toEqual({
+        version: 2,
+        items: [
+          toStoredTrackFromLegacyPreche(incomplete as unknown as Preche),
+          toStoredTrackFromPreche(precheC),
+        ],
+      });
+
+      service.toggleFavoris(precheA);
+
+      expect(service.getFavoris()).toEqual([precheC]);
+      expect(readCollection()).toEqual(collectionOf(precheC));
+    });
+
+    it('should quarantine invalid legacy favorites and preserve their raw values', () => {
+      const invalidId = { ...precheA, id: '' };
+      const invalidTitre = { ...precheB, titre: null };
+      localStorage.setItem(KEY, JSON.stringify([precheA, invalidId, invalidTitre]));
+
+      const service = new FavorisService();
+
+      expect(service.getFavoris()).toEqual([precheA]);
+      expect(readCollection()).toEqual(collectionOf(precheA));
+
+      const quarantine = readQuarantine();
+      expect(quarantine?.entries).toEqual([
+        { reason: 'invalid-legacy', value: invalidId },
+        { reason: 'invalid-legacy', value: invalidTitre },
+      ]);
+
+      service.toggleFavoris(precheB);
+
+      expect(service.getFavoris()).toEqual([precheA, precheB]);
     });
 
     it('should migrate an empty legacy list to an empty version 2 collection', () => {
@@ -419,6 +511,19 @@ describe('FavorisService', () => {
       expect(localStorage.getItem(KEY)).toBeNull();
     });
 
+    it('should expose the read-only flag when storage is unavailable', () => {
+      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+        throw new Error('access denied');
+      });
+
+      const service = new FavorisService();
+
+      expect(service.isReadOnly).toBe(true);
+      expect(service.getFavoris()).toEqual([]);
+
+      vi.restoreAllMocks();
+    });
+
     it('should restore a valid backup when the main key is missing', () => {
       localStorage.setItem(BACKUP_KEY, JSON.stringify(collectionOf(precheA, precheB)));
 
@@ -491,6 +596,108 @@ describe('FavorisService', () => {
       expect(localStorage.getItem(KEY)).toBeNull();
     });
 
+    it('should keep readable legacy favorites after a write failure', () => {
+      const legacyRaw = JSON.stringify([precheA, precheB]);
+      localStorage.setItem(KEY, legacyRaw);
+      const originalSetItem = Storage.prototype.setItem;
+
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation((key, value) => {
+        if (key === KEY) throw new Error('quota exceeded');
+
+        originalSetItem.call(localStorage, key, value);
+      });
+
+      const service = new FavorisService();
+      const emissions: Preche[][] = [];
+      const subscription = service.favorisWarate$.subscribe((value) => emissions.push(value));
+
+      expect(service.getFavoris()).toEqual([precheA, precheB]);
+      expect(emissions).toEqual([[precheA, precheB]]);
+      expect(service.isFavoris(precheA)).toBe(true);
+      expect(localStorage.getItem(KEY)).toBe(legacyRaw);
+      expect(() => service.toggleFavoris(precheC)).toThrow(StoredTrackStorageError);
+      expect(localStorage.getItem(KEY)).toBe(legacyRaw);
+
+      subscription.unsubscribe();
+    });
+
+    it.each([
+      ['invalid', JSON.stringify({ unexpected: true })],
+      ['corrupt', '{not-json'],
+    ])(
+      'should not expose legacy favorites when the reread is %s after a failure',
+      (_state, rereadRaw) => {
+        const legacyRaw = JSON.stringify([precheA]);
+        localStorage.setItem(KEY, legacyRaw);
+        const originalSetItem = Storage.prototype.setItem;
+        let mainWrites = 0;
+
+        vi.spyOn(Storage.prototype, 'setItem').mockImplementation((key, value) => {
+          if (key !== KEY) {
+            originalSetItem.call(localStorage, key, value);
+            return;
+          }
+
+          mainWrites += 1;
+
+          if (mainWrites === 2) throw new Error('restore failure');
+
+          originalSetItem.call(localStorage, key, value);
+
+          if (mainWrites === 1) {
+            originalSetItem.call(localStorage, key, rereadRaw);
+          }
+        });
+
+        const service = new FavorisService();
+        const emissions: Preche[][] = [];
+        const subscription = service.favorisWarate$.subscribe((value) => emissions.push(value));
+
+        expect(service.getFavoris()).toEqual([]);
+        expect(emissions).toEqual([[]]);
+        expect(service.isFavoris(precheA)).toBe(false);
+        expect(localStorage.getItem(KEY)).toBe(rereadRaw);
+        expect(localStorage.getItem(BACKUP_KEY)).toBe(legacyRaw);
+        expect(() => service.toggleFavoris(precheA)).toThrow(StoredTrackStorageError);
+
+        subscription.unsubscribe();
+      },
+    );
+
+    it('should not expose legacy favorites when the reread is unavailable after a failure', () => {
+      const legacyRaw = JSON.stringify([precheA]);
+      localStorage.setItem(KEY, legacyRaw);
+      const originalGetItem = Storage.prototype.getItem;
+      const originalSetItem = Storage.prototype.setItem;
+      let readUnavailable = false;
+
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation((key, value) => {
+        if (key === KEY) {
+          readUnavailable = true;
+          throw new Error('write failure');
+        }
+
+        originalSetItem.call(localStorage, key, value);
+      });
+      vi.spyOn(Storage.prototype, 'getItem').mockImplementation((key) => {
+        if (key === KEY && readUnavailable) throw new Error('access denied');
+
+        return originalGetItem.call(localStorage, key);
+      });
+
+      const service = new FavorisService();
+      const emissions: Preche[][] = [];
+      const subscription = service.favorisWarate$.subscribe((value) => emissions.push(value));
+
+      expect(service.getFavoris()).toEqual([]);
+      expect(emissions).toEqual([[]]);
+      expect(service.isFavoris(precheA)).toBe(false);
+      expect(originalGetItem.call(localStorage, KEY)).toBe(legacyRaw);
+      expect(() => service.toggleFavoris(precheA)).toThrow(StoredTrackStorageError);
+
+      subscription.unsubscribe();
+    });
+
     it('should remain writable after quarantining an invalid orphan backup', () => {
       localStorage.setItem(BACKUP_KEY, '{not-json');
 
@@ -547,6 +754,170 @@ describe('FavorisService', () => {
       expect(localStorage.getItem(KEY)).toBe(before);
 
       subscription.unsubscribe();
+    });
+  });
+
+  describe('synchronisation inter-onglets (P9)', () => {
+    it('should merge concurrent additions from two instances', () => {
+      const first = new FavorisService();
+      const second = new FavorisService();
+
+      first.toggleFavoris(precheA);
+      second.toggleFavoris(precheB);
+
+      expect(readCollection()).toEqual(collectionOf(precheA, precheB));
+      expect(first.hasExternalChanges()).toBe(true);
+      expect(second.hasExternalChanges()).toBe(false);
+
+      expect(first.syncFromExternalStorage()).toBe(true);
+      expect(first.getFavoris()).toEqual([precheA, precheB]);
+      expect(first.hasExternalChanges()).toBe(false);
+    });
+
+    it('should preserve other-library entries during concurrent toggles', () => {
+      localStorage.setItem(KEY, JSON.stringify({ version: 2, items: [khassidaTrack] }));
+      const first = new FavorisService();
+      const second = new FavorisService();
+
+      first.toggleFavoris(precheA);
+      second.toggleFavoris(precheB);
+
+      expect(readCollection()).toEqual({
+        version: 2,
+        items: [khassidaTrack, toStoredTrackFromPreche(precheA), toStoredTrackFromPreche(precheB)],
+      });
+    });
+
+    it('should integrate an external removal without writing', () => {
+      const first = new FavorisService();
+      first.toggleFavoris(precheA);
+      first.toggleFavoris(precheB);
+      const second = new FavorisService();
+
+      first.toggleFavoris(precheA);
+      const setItem = vi.spyOn(Storage.prototype, 'setItem');
+      const removeItem = vi.spyOn(Storage.prototype, 'removeItem');
+
+      expect(second.hasExternalChanges()).toBe(true);
+      expect(second.syncFromExternalStorage()).toBe(true);
+      expect(second.getFavoris()).toEqual([precheB]);
+      expect(setItem).not.toHaveBeenCalled();
+      expect(removeItem).not.toHaveBeenCalled();
+    });
+
+    it('should publish an external collection through the observable', () => {
+      const service = new FavorisService();
+      const emissions: Preche[][] = [];
+      const subscription = service.favorisWarate$.subscribe((value) => emissions.push(value));
+
+      localStorage.setItem(KEY, JSON.stringify(collectionOf(precheA, precheB)));
+
+      expect(service.syncFromExternalStorage()).toBe(true);
+      expect(emissions).toEqual([[], [precheA, precheB]]);
+
+      subscription.unsubscribe();
+    });
+
+    it('should not emit or write when the persisted value is already known', () => {
+      const service = new FavorisService();
+      service.toggleFavoris(precheA);
+      const emissions: Preche[][] = [];
+      const subscription = service.favorisWarate$.subscribe((value) => emissions.push(value));
+      const setItem = vi.spyOn(Storage.prototype, 'setItem');
+
+      expect(service.hasExternalChanges()).toBe(false);
+      expect(service.syncFromExternalStorage()).toBe(false);
+      expect(emissions).toEqual([[precheA]]);
+      expect(setItem).not.toHaveBeenCalled();
+
+      subscription.unsubscribe();
+    });
+
+    it('should keep the last known favorites when storage becomes unavailable', () => {
+      const service = new FavorisService();
+      service.toggleFavoris(precheA);
+
+      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+        throw new Error('access denied');
+      });
+
+      expect(service.hasExternalChanges()).toBe(true);
+      expect(service.syncFromExternalStorage()).toBe(false);
+      expect(service.getFavoris()).toEqual([precheA]);
+    });
+
+    it('should preserve the last known state and not quarantine an external corrupt value', () => {
+      const service = new FavorisService();
+      service.toggleFavoris(precheA);
+      localStorage.setItem(KEY, '{not-json');
+
+      expect(service.syncFromExternalStorage()).toBe(false);
+      expect(service.getFavoris()).toEqual([precheA]);
+      expect(localStorage.getItem(KEY)).toBe('{not-json');
+      expect(localStorage.getItem(QUARANTINE_KEY)).toBeNull();
+    });
+
+    it('should defer integration while a backup is present', () => {
+      const service = new FavorisService();
+      localStorage.setItem(KEY, JSON.stringify(collectionOf(precheB)));
+      localStorage.setItem(BACKUP_KEY, JSON.stringify(collectionOf(precheA)));
+
+      expect(service.syncFromExternalStorage()).toBe(false);
+      expect(service.getFavoris()).toEqual([]);
+      expect(localStorage.getItem(BACKUP_KEY)).not.toBeNull();
+
+      localStorage.removeItem(BACKUP_KEY);
+
+      expect(service.syncFromExternalStorage()).toBe(true);
+      expect(service.getFavoris()).toEqual([precheB]);
+    });
+
+    it.each([
+      ['legacy', () => JSON.stringify([precheB])],
+      ['invalid', () => JSON.stringify({ unexpected: true })],
+      ['unknown-version', () => JSON.stringify({ version: 3, items: [] })],
+      ['duplicates', () => JSON.stringify(collectionOf(precheB, precheB))],
+    ])('should preserve memory and write nothing for an external %s value', (_state, rawOf) => {
+      const service = new FavorisService();
+      service.toggleFavoris(precheA);
+      const raw = rawOf();
+      localStorage.setItem(KEY, raw);
+      const setItem = vi.spyOn(Storage.prototype, 'setItem');
+      const removeItem = vi.spyOn(Storage.prototype, 'removeItem');
+
+      expect(service.syncFromExternalStorage()).toBe(false);
+      expect(service.getFavoris()).toEqual([precheA]);
+      expect(localStorage.getItem(KEY)).toBe(raw);
+      expect(localStorage.getItem(QUARANTINE_KEY)).toBeNull();
+      expect(setItem).not.toHaveBeenCalled();
+      expect(removeItem).not.toHaveBeenCalled();
+    });
+
+    it('should retry and merge when an external write lands after the first save', () => {
+      const service = new FavorisService();
+      const originalSetItem = Storage.prototype.setItem;
+      let injected = false;
+
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
+        this: Storage,
+        key: string,
+        value: string,
+      ) {
+        originalSetItem.call(this, key, value);
+
+        if (key === KEY && !injected) {
+          injected = true;
+          // Simule un autre onglet qui ajoute `precheB` juste après notre
+          // écriture, avant la relecture de vérification.
+          originalSetItem.call(this, KEY, JSON.stringify(collectionOf(precheB)));
+        }
+      });
+
+      service.toggleFavoris(precheA);
+
+      expect(injected).toBe(true);
+      expect(readCollection()).toEqual(collectionOf(precheB, precheA));
+      expect(service.getFavoris()).toEqual([precheB, precheA]);
     });
   });
 });

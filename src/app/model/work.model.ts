@@ -1,18 +1,21 @@
-import { AudioLibrary } from './audio-track.model';
+import { WorkLibrary } from './audio-track.model';
 
 /**
- * Œuvre d'une bibliothèque audio.
+ * Œuvre d'une bibliothèque documentée (Khassidas ou Taissir).
  *
- * Une œuvre représente le contenu intellectuel (texte, poème, causerie…).
- * Elle peut être interprétée par plusieurs enregistrements audio distincts.
- * L'auteur de l'œuvre est distinct du récitant de chaque enregistrement.
+ * Une œuvre représente le contenu intellectuel (poème, texte, causerie…).
+ * Elle est écrite par un auteur et peut être interprétée par plusieurs
+ * récitations distinctes. L'auteur de l'œuvre n'est jamais le récitant :
+ * ce sont deux rôles séparés, portés par deux modèles différents.
+ *
+ * Une œuvre peut exister sans aucune récitation.
  */
 export interface Work {
   /** Identifiant stable de l'œuvre dans sa bibliothèque. */
   id: string;
 
-  /** Bibliothèque d'origine de l'œuvre. */
-  library: AudioLibrary;
+  /** Bibliothèque d'origine : Khassidas ou Taissir, jamais Prêches. */
+  library: WorkLibrary;
 
   /** Titre de l'œuvre. */
   titre: string;
@@ -20,9 +23,9 @@ export interface Work {
   /** Auteur de l'œuvre (par exemple Cheikh Ahmadou Bamba ou El Hadji Malick Sy). */
   auteur: string;
 
-  /** Thème, catégorie ou style de l'œuvre. */
-  categorie?: string;
+  /** Catégorie, thème ou style de l'œuvre. */
+  categorie: string;
 
-  /** Pochette ou illustration de l'œuvre. */
+  /** Pochette ou illustration facultative de l'œuvre. */
   imageUrl?: string;
 }

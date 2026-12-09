@@ -1,6 +1,6 @@
 import { AudioTrack } from '../model/audio-track.model';
 import { Preche } from '../model/preche.model';
-import { StoredTrack } from '../model/stored-track.model';
+import { StoredTrack, StoredTrackDisplay } from '../model/stored-track.model';
 
 /**
  * Convertit un ancien prêche en entrée de stockage générique.
@@ -34,5 +34,43 @@ export function toStoredTrackFromPreche(preche: Preche): StoredTrack {
       duration: preche.duree,
       category: preche.theme,
     },
+  };
+}
+
+/** Retourne une chaîne non vide, ou `undefined` pour une valeur absente/vide. */
+function nonEmpty(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim().length > 0 ? value : undefined;
+}
+
+/**
+ * Convertit un ancien prêche migré en entrée de stockage générique.
+ *
+ * Contrairement à `toStoredTrackFromPreche`, ce mapper tolère les champs
+ * d'affichage vides, absents ou `null` : il les omet au lieu de produire une
+ * chaîne vide invalide en v2. Les valeurs non vides sont préservées telles
+ * quelles, sans trim. `addedAt` et `isHero` ne sont jamais inventés.
+ */
+export function toStoredTrackFromLegacyPreche(preche: Preche): StoredTrack {
+  const interprete = nonEmpty(preche.oustaz);
+  const imageUrl = nonEmpty(preche.imageUrl);
+  const duration = nonEmpty(preche.duree);
+  const category = nonEmpty(preche.theme);
+
+  const display: StoredTrackDisplay = {
+    ...(interprete !== undefined ? { author: interprete } : {}),
+    ...(duration !== undefined ? { duration } : {}),
+    ...(category !== undefined ? { category } : {}),
+  };
+
+  return {
+    track: {
+      id: preche.id,
+      library: 'preches',
+      audioUrl: preche.audioUrl,
+      titre: preche.titre,
+      ...(interprete !== undefined ? { interprete } : {}),
+      ...(imageUrl !== undefined ? { imageUrl } : {}),
+    },
+    ...(Object.keys(display).length > 0 ? { display } : {}),
   };
 }

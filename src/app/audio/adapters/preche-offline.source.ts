@@ -70,9 +70,10 @@ export class PrecheOfflineSource implements AudioOfflineSource {
   }
 
   /**
-   * `DownloadService` n'utilise que `id` et `audioUrl` pour identifier un
-   * téléchargement. Ce `Preche` de passage n'est jamais persisté : les champs
-   * métier absents d'`AudioTrack` (`duree`, `theme`) restent vides.
+   * `DownloadService` projette ce `Preche` de passage vers la bibliothèque
+   * `preches` et n'utilise que son identité (`preches:id`) et son `audioUrl`
+   * pour les lectures et suppressions. Ce `Preche` n'est jamais persisté : les
+   * champs métier absents d'`AudioTrack` (`duree`, `theme`) restent vides.
    */
   private toLookupKey(track: AudioTrack): Preche {
     return {
@@ -94,6 +95,10 @@ export class PrecheOfflineSource implements AudioOfflineSource {
 
     if (lookup.status === 'missing') {
       return { status: 'missing' };
+    }
+
+    if (lookup.status === 'invalid') {
+      return { status: 'invalid' };
     }
 
     return { status: 'unavailable' };
