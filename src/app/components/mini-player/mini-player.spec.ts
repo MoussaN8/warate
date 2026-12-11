@@ -4,14 +4,12 @@ import { BehaviorSubject } from 'rxjs';
 
 import { TrackActions, TrackActionsRegistry } from '../../audio/track-actions';
 import { AudioTrack, audioTrackKey } from '../../model/audio-track.model';
-import { Preche } from '../../model/preche.model';
 import {
   createDownloadFailure,
   DownloadOutcome,
   DownloadOutcomeFailure,
 } from '../../model/download-outcome.model';
 import { AudioError, AudioService } from '../../services/audio';
-import { FavorisService } from '../../services/favoris';
 import { MiniPlayerComponent } from './mini-player';
 
 const trackA: AudioTrack = {
@@ -31,24 +29,21 @@ const trackB: AudioTrack = {
   interprete: 'Oustaz B',
 };
 
-const trackAPreche: Preche = {
-  id: 'preche-a',
-  audioUrl: trackA.audioUrl,
-  duree: '',
-  imageUrl: 'https://example.com/image-a.jpg',
-  oustaz: 'Oustaz A',
-  theme: 'Theme A',
-  titre: 'Preche A',
+/** Même identifiant que `trackA`, mais autre bibliothèque. */
+const khassidaSameId: AudioTrack = {
+  ...trackA,
+  library: 'khassidas',
+  audioUrl: 'https://example.com/khassida-a.mp3',
+  titre: 'Khassida A',
+  interprete: 'Ahmadou Ndiaye',
 };
 
-const trackBPreche: Preche = {
-  id: 'preche-b',
-  audioUrl: trackB.audioUrl,
-  duree: '',
-  imageUrl: 'https://example.com/image-b.jpg',
-  oustaz: 'Oustaz B',
-  theme: 'Theme B',
-  titre: 'Preche B',
+const taissirSameId: AudioTrack = {
+  ...trackA,
+  library: 'taissir',
+  audioUrl: 'https://example.com/taissir-a.mp3',
+  titre: 'Taissir A',
+  interprete: 'Fatou Sow',
 };
 
 class FakeAudioService {
@@ -67,11 +62,16 @@ class FakeAudioService {
 
 function createActions(
   keys: WritableSignal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set<string>()),
+  favorites: WritableSignal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set<string>()),
 ) {
   return {
-    isFavorite: vi.fn((_track: AudioTrack): boolean => false),
+    favorites,
+    isFavorite: vi.fn((track: AudioTrack): boolean => favorites().has(audioTrackKey(track))),
+    isFavoriteSignal: vi.fn((track: AudioTrack) =>
+      computed(() => favorites().has(audioTrackKey(track))),
+    ),
     toggleFavorite: vi.fn((_track: AudioTrack): void => undefined),
-    isDownloaded: vi.fn((_track: AudioTrack): boolean => false),
+    isDownloaded: vi.fn((track: AudioTrack): boolean => keys().has(audioTrackKey(track))),
     isDownloadedSignal: vi.fn((track: AudioTrack) =>
       computed(() => keys().has(audioTrackKey(track))),
     ),
@@ -114,33 +114,22 @@ class FakeTrackActionsRegistry {
   for = vi.fn((_library: AudioTrack['library']): TrackActions | null => this.actions);
 }
 
-class FakeFavorisService {
-  favorisWarate$ = new BehaviorSubject<Preche[]>([]);
-  get isReadOnly(): boolean {
-    return false;
-  }
-  toggleFavoris = vi.fn();
-}
-
 describe('MiniPlayerComponent', () => {
   let component: MiniPlayerComponent;
   let fixture: ComponentFixture<MiniPlayerComponent>;
   let audio: FakeAudioService;
   let registry: FakeTrackActionsRegistry;
-  let favoris: FakeFavorisService;
 
   beforeEach(async () => {
     localStorage.clear();
     audio = new FakeAudioService();
     registry = new FakeTrackActionsRegistry();
-    favoris = new FakeFavorisService();
 
     await TestBed.configureTestingModule({
       imports: [MiniPlayerComponent],
       providers: [
         { provide: AudioService, useValue: audio },
         { provide: TrackActionsRegistry, useValue: registry },
-        { provide: FavorisService, useValue: favoris },
       ],
     }).compileComponents();
 
@@ -249,6 +238,42 @@ describe('MiniPlayerComponent', () => {
     expect(text).toContain('Oustaz A');
   });
 
+  it('should display Khassidas and Taissir recitations with their playing state', () => {
+    const khassida: AudioTrack = {
+      id: 'khassida-rec-matin-studio',
+      library: 'khassidas',
+      workId: 'khassida-work-matin',
+      audioUrl: 'https://example.com/khassida.mp3',
+      titre: 'Le poème du matin',
+      interprete: 'Ahmadou Ndiaye',
+    };
+    const taissir: AudioTrack = {
+      id: 'taissir-rec-fatiha-1',
+      library: 'taissir',
+      workId: 'taissir-work-fatiha',
+      audioUrl: 'https://example.com/taissir.mp3',
+      titre: 'Tafsir de la sourate Al-Fatiha',
+      interprete: 'Fatou Sow',
+    };
+
+    audio.currentTrack$.next(khassida);
+    audio.isPlaying$.next(true);
+    fixture.detectChanges();
+
+    expect(root().textContent).toContain('Le poème du matin');
+    expect(root().textContent).toContain('Ahmadou Ndiaye');
+    // Ce faux registre ne fournit aucune action : les boutons restent masqués.
+    expect(favoriteButton()).toBeNull();
+    expect(downloadButton()).toBeNull();
+
+    audio.currentTrack$.next(taissir);
+    audio.isPlaying$.next(false);
+    fixture.detectChanges();
+
+    expect(root().textContent).toContain('Tafsir de la sourate Al-Fatiha');
+    expect(root().textContent).toContain('Fatou Sow');
+  });
+
   it('should use the track artwork when provided', () => {
     audio.currentTrack$.next(trackA);
     fixture.detectChanges();
@@ -297,8 +322,9 @@ describe('MiniPlayerComponent', () => {
     });
 
     it('should reflect the favorite state', () => {
-      registry.actions = createActions();
-      favoris.favorisWarate$.next([trackAPreche]);
+      const actions = createActions();
+      registry.actions = actions;
+      actions.favorites.set(new Set([audioTrackKey(trackA)]));
       audio.currentTrack$.next(trackA);
       fixture.detectChanges();
 
@@ -308,8 +334,8 @@ describe('MiniPlayerComponent', () => {
     });
 
     it('should not be a favorite when the current track has no favorite', () => {
-      registry.actions = createActions();
-      favoris.favorisWarate$.next([]);
+      const actions = createActions();
+      registry.actions = actions;
       audio.currentTrack$.next(trackA);
       fixture.detectChanges();
 
@@ -967,32 +993,34 @@ describe('MiniPlayerComponent', () => {
     });
   });
 
-  describe('Favori réactif du MiniPlayer (P10.2)', () => {
-    it('should become a favorite when the favori list is updated without changing the track', () => {
-      registry.actions = createActions();
-      favoris.favorisWarate$.next([]);
+  describe('Favori réactif du MiniPlayer (P10.2 / P10.4.3-C)', () => {
+    it('should become a favorite when the favorite signal is updated without changing the track', () => {
+      const actions = createActions();
+      registry.actions = actions;
       audio.currentTrack$.next(trackA);
       fixture.detectChanges();
 
       expect(component.isCurrentFavorite()).toBe(false);
 
-      favoris.favorisWarate$.next([trackAPreche]);
+      actions.favorites.set(new Set([audioTrackKey(trackA)]));
       fixture.detectChanges();
 
       expect(component.isCurrentFavorite()).toBe(true);
       expect(favoriteButton()?.querySelector('i')?.className).toContain('pi-heart-fill');
+      expect(favoriteButton()?.getAttribute('aria-pressed')).toBe('true');
     });
 
-    it('should stop being a favorite when the favori is removed', () => {
-      registry.actions = createActions();
-      favoris.favorisWarate$.next([trackAPreche]);
+    it('should stop being a favorite when the favorite is removed', () => {
+      const actions = createActions();
+      registry.actions = actions;
+      actions.favorites.set(new Set([audioTrackKey(trackA)]));
       audio.currentTrack$.next(trackA);
       fixture.detectChanges();
 
       expect(component.isCurrentFavorite()).toBe(true);
       expect(favoriteButton()?.querySelector('i')?.className).toContain('pi-heart-fill');
 
-      favoris.favorisWarate$.next([]);
+      actions.favorites.set(new Set());
       fixture.detectChanges();
 
       expect(component.isCurrentFavorite()).toBe(false);
@@ -1001,8 +1029,9 @@ describe('MiniPlayerComponent', () => {
     });
 
     it('should reflect the favorite state of a newly played track', () => {
-      registry.actions = createActions();
-      favoris.favorisWarate$.next([trackAPreche]);
+      const actions = createActions();
+      registry.actions = actions;
+      actions.favorites.set(new Set([audioTrackKey(trackA)]));
       audio.currentTrack$.next(trackB);
       fixture.detectChanges();
 
@@ -1014,14 +1043,48 @@ describe('MiniPlayerComponent', () => {
       expect(component.isCurrentFavorite()).toBe(true);
     });
 
-    it('should not require actions to read the favorite state', () => {
+    it('should show the favorite and download actions for the three libraries', () => {
+      const actions = createActions();
+      registry.actions = actions;
+      audio.currentTrack$.next(trackA);
+      fixture.detectChanges();
+
+      for (const track of [trackA, khassidaSameId, taissirSameId]) {
+        audio.currentTrack$.next(track);
+        fixture.detectChanges();
+
+        expect(registry.for).toHaveBeenCalledWith(track.library);
+        expect(favoriteButton()).not.toBeNull();
+        expect(downloadButton()).not.toBeNull();
+      }
+    });
+
+    it('should never confuse identical ids across libraries', () => {
+      const actions = createActions();
+      registry.actions = actions;
+      actions.favorites.set(new Set([audioTrackKey(khassidaSameId)]));
+      audio.currentTrack$.next(trackA);
+      fixture.detectChanges();
+
+      // Même id (`preche-a`), mais bibliothèque prêche : pas favori.
+      expect(component.isCurrentFavorite()).toBe(false);
+
+      audio.currentTrack$.next(khassidaSameId);
+      fixture.detectChanges();
+
+      expect(component.isCurrentFavorite()).toBe(true);
+      expect(favoriteButton()?.getAttribute('aria-pressed')).toBe('true');
+    });
+
+    it('should hide the actions and report no favorite when the library provides none', () => {
       registry.actions = null;
-      favoris.favorisWarate$.next([trackAPreche]);
       audio.currentTrack$.next(trackA);
       fixture.detectChanges();
 
       expect(favoriteButton()).toBeNull();
-      expect(component.isCurrentFavorite()).toBe(true);
+      expect(downloadButton()).toBeNull();
+      expect(component.isCurrentFavorite()).toBe(false);
+      expect(component.isCurrentDownloaded()).toBe(false);
     });
   });
 
@@ -1032,7 +1095,6 @@ describe('MiniPlayerComponent', () => {
         throw new Error('read-only');
       });
       registry.actions = actions;
-      favoris.favorisWarate$.next([]);
       audio.currentTrack$.next(trackA);
       fixture.detectChanges();
 
@@ -1087,7 +1149,8 @@ describe('MiniPlayerComponent', () => {
 
       const buttons = Array.from(root().querySelectorAll('button'));
 
-      expect(buttons).toHaveLength(4);
+      // info (ouvre le lecteur) + favoris + téléchargement + lecture/pause + ouvrir + fermer
+      expect(buttons).toHaveLength(6);
 
       for (const button of buttons) {
         expect(button.getAttribute('aria-label')?.trim()).toBeTruthy();

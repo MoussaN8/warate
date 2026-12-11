@@ -6,6 +6,7 @@ import { LibraryAuthor } from './library-author/library-author';
 import { LibraryHome } from './library-home/library-home';
 import { LibraryRecitant } from './library-recitant/library-recitant';
 import { LibraryWorkDetail } from './library-work-detail/library-work-detail';
+import { PrecheOustaz } from './preche-oustaz/preche-oustaz';
 
 function routeFor(path: string) {
   return routes.find((route) => route.path === path);
@@ -53,6 +54,12 @@ describe('app routes', () => {
     expect(routeFor('taissir/recitant/:recitantId')).toMatchObject({
       component: LibraryRecitant,
       data: { library: 'taissir' },
+    });
+  });
+
+  it('should expose the oustaz podcast page route', () => {
+    expect(routeFor('preches/oustaz/:oustazName')).toMatchObject({
+      component: PrecheOustaz,
     });
   });
 

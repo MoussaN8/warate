@@ -1,24 +1,23 @@
-import { AsyncPipe } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 
 import { TrackActions, TrackActionsRegistry } from '../../audio/track-actions';
+import { MediaArtwork } from '../media-artwork/media-artwork';
 import { AudioTrack, audioTrackKey } from '../../model/audio-track.model';
 import { createDownloadFailure, DownloadOutcomeFailure } from '../../model/download-outcome.model';
 import { AudioService } from '../../services/audio';
-import { FavorisService } from '../../services/favoris';
-import { Preche } from '../../model/preche.model';
+import { FullAudioPlayerService } from '../../services/full-audio-player.service';
 
 @Component({
   selector: 'app-mini-player',
-  imports: [AsyncPipe],
+  imports: [MediaArtwork],
   templateUrl: './mini-player.html',
   styleUrl: './mini-player.css',
 })
 export class MiniPlayerComponent {
   public audioService = inject(AudioService);
+  private readonly overlayService = inject(FullAudioPlayerService);
   private readonly trackActions = inject(TrackActionsRegistry);
-  private readonly favorisService = inject(FavorisService);
 
   /** Piste courante exposée en signal, pour dériver l'état réactif. */
   readonly currentTrack = toSignal(this.audioService.currentTrack$, { initialValue: null });
@@ -29,29 +28,43 @@ export class MiniPlayerComponent {
    */
   readonly isPlaying = toSignal(this.audioService.isPlaying$, { initialValue: false });
 
-  /**
-   * Signal des favoris du service : alimenté par le `BehaviorSubject` interne,
-   * il permet au MiniPlayer de réagir à un ajout/retrait sans changement de piste.
-   */
-  private readonly favoritesSignal = toSignal(this.favorisService.favorisWarate$, {
-    initialValue: [] as Preche[],
+  /** Position et durée courantes, exposées pour la barre de progression. */
+  readonly currentTime = toSignal(this.audioService.currentTime$, { initialValue: 0 });
+  readonly duration = toSignal(this.audioService.duration$, { initialValue: 0 });
+
+  /** Erreur audio native exposée en signal, pour un rendu zoneless fiable. */
+  readonly audioError = toSignal(this.audioService.error$, { initialValue: null });
+
+  /** Pourcentage de progression, borné entre 0 et 100. */
+  readonly progressPercent = computed(() => {
+    const duration = this.duration();
+    const current = this.currentTime();
+
+    if (!Number.isFinite(duration) || duration <= 0) {
+      return 0;
+    }
+
+    return Math.min(100, Math.max(0, (current / duration) * 100));
   });
 
   /**
-   * Favori de la piste courante, dérivé réactivement.
+   * Favori de la piste courante, dérivé réactivement via le contrat
+   * `TrackActions`.
    *
-   * La lecture du signal des favoris enregistre la dépendance : tout ajout ou
-   * retrait de favori revalue ce computed, même sans changement de piste, et le
-   * changement de piste reste piloté par le signal `currentTrack`.
+   * Le MiniPlayer n'injecte plus `FavorisService` : le signal
+   * `isFavoriteSignal(track)` est la seule source de vérité et utilise la clé
+   * composite `library:id`. Tout ajout ou retrait revalue ce computed, même
+   * sans changement de piste.
    */
   readonly isCurrentFavorite = computed(() => {
     const track = this.currentTrack();
+
     if (track === null) {
       return false;
     }
 
-    const favorites = this.favoritesSignal();
-    return favorites.some((preche) => preche.id === track.id);
+    const actions = this.trackActions.for(track.library);
+    return actions === null ? false : actions.isFavoriteSignal(track)();
   });
 
   /**
@@ -242,6 +255,11 @@ export class MiniPlayerComponent {
     }
 
     void this.download(actions, track);
+  }
+
+  /** Ouvre le lecteur développé (panneau plein écran). */
+  openFullPlayer(): void {
+    this.overlayService.openPlayer();
   }
 
   /** Masque le bandeau d'erreur de la piste courante. */

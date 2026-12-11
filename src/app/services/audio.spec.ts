@@ -155,11 +155,15 @@ function restoreMediaSession(): void {
 class FakeDownloadService {
   isDownloaded = vi.fn((_preche: Preche): boolean => false);
 
+  isTrackDownloaded = vi.fn((_track: Pick<AudioTrack, 'library' | 'id'>): boolean => false);
+
   getCachedAudio = vi.fn(async (_preche: Preche): Promise<CachedAudioLookup> => ({
     status: 'unavailable',
   }));
 
   removeDownload = vi.fn(async (_preche: Preche): Promise<void> => undefined);
+
+  removeTrack = vi.fn(async (_track: AudioTrack): Promise<void> => undefined);
 }
 
 let originalCreateObjectUrl: PropertyDescriptor | undefined;
@@ -379,12 +383,14 @@ describe('AudioService', () => {
         expect(mediaSession.metadata).toMatchObject({ album: 'Taissir' });
       });
 
-      it('should use the remote URL for a library without offline source', () => {
+      it('should use the remote URL when the library track is not downloaded', () => {
         const khassida: AudioTrack = { ...trackA, library: 'khassidas' };
 
         service.playTrack(khassida);
 
         expect(audio.src).toBe(khassida.audioUrl);
+        expect(downloadService.isTrackDownloaded).toHaveBeenCalledWith(khassida);
+        expect(downloadService.getCachedAudio).not.toHaveBeenCalled();
         expect(objectUrl.create).not.toHaveBeenCalled();
       });
     });

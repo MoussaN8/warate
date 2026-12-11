@@ -1,226 +1,480 @@
-<div class="min-h-screen text-slate-100 p-4 pb-28 max-w-5xl mx-auto space-y-6">
-  <!-- Navbar -->
-  <app-navbar></app-navbar>
+<div class="min-h-screen bg-[#070707] text-white">
+  <div class="mx-auto max-w-5xl px-4 pb-44 pt-4 md:pb-32">
+    <!-- Navigation desktop -->
+    <app-navbar></app-navbar>
 
-  <!-- Barre de recherche -->
-  <div class="relative mb-5">
-    <i class="pi pi-search absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
-    <input
-      type="text"
-      [(ngModel)]="searchQuery"
-      (ngModelChange)="applyFilter()"
-      placeholder="Rechercher un prêche, un oustaz..."
-      class="w-full bg-slate-900/90 border border-slate-800 rounded-2xl pl-11 pr-10 py-3.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400/80 transition shadow-inner"
-    />
-    @if (searchQuery) {
-      <button
-        (click)="searchQuery = ''; applyFilter()"
-        class="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white p-1"
-      >
-        <i class="pi pi-times text-xs"></i>
-      </button>
-    }
-  </div>
-
-  <!-- Filtres par Intervenants (Chips horizontaux) -->
-  @if (oustazs.length > 2) {
-    <div class="mb-6">
-      <div class="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
-        @for (oustaz of oustazs; track oustaz) {
-          <button
-            (click)="selectOustaz(oustaz)"
-            [class]="
-              selectedOustaz === oustaz || (oustaz === 'Tous' && !selectedOustaz)
-                ? 'bg-slate-200 text-slate-950 font-bold'
-                : 'bg-slate-900/60 text-slate-400 border border-slate-800/80 hover:text-white'
-            "
-            class="px-3 py-1.5 rounded-xl text-[11px] shrink-0 transition"
-          >
-            {{ oustaz }}
-          </button>
-        }
-      </div>
-    </div>
-  }
-
-  <!-- Hero Section (Prêche de la semaine) -->
-  @if (heroPreche) {
-    <div class="relative rounded-3xl overflow-hidden border border-slate-800 group shadow-2xl">
-      <img
-        [src]="heroPreche.imageUrl || 'hero-image.jpg'"
-        [alt]="heroPreche.titre"
-        class="w-full h-64 object-cover group-hover:scale-105 transition duration-500"
+    <!-- Recherche globale -->
+    <div class="relative mt-4">
+      <i class="pi pi-search absolute left-4 top-1/2 -translate-y-1/2 text-xs text-slate-500"></i>
+      <input
+        type="search"
+        [ngModel]="searchQuery"
+        (ngModelChange)="onSearchQueryChange($event)"
+        placeholder="Rechercher un prêche, un oustaz..."
+        aria-label="Rechercher un prêche ou un oustaz"
+        autocomplete="off"
+        enterkeyhint="search"
+        class="w-full rounded-2xl border border-white/5 bg-[#171a19] py-3.5 pl-11 pr-10 text-xs text-white placeholder-slate-500 transition focus:border-emerald-400/70 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
       />
-
-      <!-- Gradient d'ombre pour la lisibilité -->
-      <div
-        class="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-transparent flex flex-col justify-end p-6"
-      >
-        <span
-          class="self-start bg-amber-500/90 text-slate-950 text-[10px] font-bold tracking-widest px-3 py-1 rounded-full uppercase mb-2 shadow"
-        >
-          PRÊCHE DE LA SEMAINE
-        </span>
-
-        <p class="text-xs text-slate-300 font-medium">{{ heroPreche.oustaz }}</p>
-        <h2 class="text-xl font-bold text-white mb-4 line-clamp-2">{{ heroPreche.titre }}</h2>
-
-        <div class="flex items-center gap-4">
-          <button
-            (click)="toggleHeroPlay(heroPreche)"
-            class="bg-emerald-500 text-slate-950 px-6 py-2.5 rounded-full text-xs font-bold flex items-center gap-2 hover:bg-amber-400 transition active:scale-95 shadow-md"
-          >
-            @if ((audioService.isPlaying$ | async) && isCurrentPlaying(heroPreche)) {
-              <i class="pi pi-pause"></i>
-              <span>En cours</span>
-            } @else {
-              <i class="pi pi-play"></i>
-              <span>Écouter</span>
-            }
-          </button>
-          <span class="text-xs text-slate-400"
-            >⏱ {{ heroPreche.duree }} • {{ heroPreche.theme }}</span
-          >
-        </div>
-      </div>
-    </div>
-  }
-
-  <!-- Section : Liste des prêches (Filtrée) -->
-  <section class="mt-8 px-4 mb-24">
-    <div class="flex items-center justify-between mb-4">
-      <h3 class="text-base font-bold text-white tracking-wide">
-        @if (searchQuery || selectedOustaz) {
-          Résultats ({{ filteredPreches.length }})
-        } @else {
-          Prêches récents
-        }
-      </h3>
-      @if (searchQuery || selectedOustaz) {
+      @if (searchQuery) {
         <button
-          (click)="searchQuery = ''; selectedOustaz = ''; applyFilter()"
-          class="text-xs font-semibold text-emerald-400 hover:underline"
+          type="button"
+          (click)="searchQuery = ''; applyFilter()"
+          aria-label="Effacer la recherche"
+          class="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-slate-500 hover:text-white"
         >
-          Réinitialiser
+          <i class="pi pi-times text-xs"></i>
         </button>
       }
     </div>
 
-    <!-- Indicator de chargement -->
-    @if (isLoading) {
-      <div class="flex flex-col items-center justify-center py-12 text-slate-500">
-        <i class="pi pi-spin pi-spinner text-xl mb-2 text-emerald-400"></i>
-        <span class="text-xs">Chargement des prêches...</span>
-      </div>
-    }
-    <!-- Erreur de chargement : distincte d'une liste vide -->
-    @else if (errorMessage) {
-      <div
-        class="flex flex-col items-center justify-center text-center py-16 px-4 rounded-3xl bg-slate-900/40 border border-slate-800/60"
-      >
-        <div
-          class="w-16 h-16 rounded-full bg-slate-800/80 flex items-center justify-center text-slate-500 mb-4"
-        >
-          <i class="pi pi-exclamation-triangle text-2xl text-slate-400"></i>
-        </div>
-        <h4 class="text-xs font-semibold text-white">Impossible de charger les prêches</h4>
-        <p class="text-[11px] text-slate-400 mt-1 max-w-xs leading-relaxed">
-          {{ errorMessage }}
-        </p>
+    <!-- Filtres transversaux -->
+    <div
+      class="mt-3 flex gap-2 overflow-x-auto pb-1 scrollbar-none"
+      role="group"
+      aria-label="Filtrer par bibliothèque"
+    >
+      @for (filter of libraryFilters; track filter.id) {
         <button
-          (click)="retryLoad()"
-          class="mt-4 bg-emerald-500 text-slate-950 px-5 py-2 rounded-full text-xs font-bold hover:bg-amber-400 transition"
+          type="button"
+          (click)="selectLibraryFilter(filter.id)"
+          [attr.aria-pressed]="libraryFilter === filter.id"
+          [class]="
+            libraryFilter === filter.id
+              ? 'bg-emerald-400 text-black'
+              : 'bg-[#1d201f] text-slate-200 hover:bg-[#292d2b]'
+          "
+          class="shrink-0 rounded-full px-4 py-2 text-xs font-bold transition active:scale-95"
+        >
+          {{ filter.label }}
+        </button>
+      }
+    </div>
+
+    @if (discoveryError && !searchActive) {
+      <div
+        role="alert"
+        class="mt-4 flex items-start gap-3 rounded-2xl border border-rose-500/25 bg-rose-500/10 px-3.5 py-3 text-[11px] text-rose-200"
+      >
+        <i class="pi pi-exclamation-triangle mt-0.5 text-rose-300"></i>
+        <div class="flex-1">
+          <p class="font-semibold">Bibliothèques indisponibles</p>
+          <p class="mt-0.5 text-rose-200/80">{{ discoveryError }}</p>
+        </div>
+        <button
+          type="button"
+          (click)="retryDiscoveries()"
+          class="rounded-full border border-rose-400/30 px-3 py-1 text-[10px] font-bold text-rose-200 hover:bg-rose-500/20"
         >
           Réessayer
         </button>
       </div>
     }
-    <!-- Grille des prêches -->
-    @else {
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-        @for (preche of filteredPreches; track preche.id) {
-          <div
-            (click)="play(preche)"
-            role="button"
-            tabindex="0"
-            (keydown)="onCardKeydown($event, preche)"
-            class="group relative flex items-center gap-3.5 p-3 rounded-2xl bg-slate-900/60 border border-slate-800/80 hover:border-slate-700 hover:bg-slate-900 transition-all cursor-pointer active:scale-[0.98]"
-          >
-            <!-- Vignette d'image -->
-            <div class="relative w-16 h-16 rounded-xl overflow-hidden shrink-0 shadow-md">
-              <img
-                [src]="preche.imageUrl"
-                [alt]="preche.titre"
-                class="w-full h-full object-cover group-hover:scale-105 transition duration-300"
-              />
 
-              <!-- Overlay Play/Pause -->
-              <div
-                class="absolute inset-0 bg-slate-950/40 flex items-center justify-center transition-opacity"
-                [ngClass]="{
-                  'opacity-100': isCurrentPlaying(preche),
-                  'opacity-0 group-hover:opacity-100': !isCurrentPlaying(preche),
-                }"
-              >
-                <div
-                  class="w-8 h-8 rounded-full bg-emerald-400 text-slate-950 flex items-center justify-center shadow-lg"
-                >
-                  @if ((audioService.isPlaying$ | async) && isCurrentPlaying(preche)) {
-                    <i class="pi pi-pause text-xs"></i>
-                  } @else {
-                    <i class="pi pi-play text-xs ml-0.5"></i>
-                  }
+    @if (!searchActive) {
+      <!-- A. Sélection rapide -->
+      <section class="mt-7" aria-labelledby="quick-selection-title">
+        <h2 id="quick-selection-title" class="sr-only">Sélection rapide</h2>
+
+        @if (isDiscoveryLoading && quickCards.length === 0) {
+          <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+            @for (item of [1, 2, 3, 4]; track item) {
+              <div class="flex h-16 items-center overflow-hidden rounded-xl bg-[#171a19] sm:h-[72px]">
+                <div class="h-16 w-16 shrink-0 animate-pulse bg-[#262b29] sm:h-[72px] sm:w-[72px]"></div>
+                <div class="flex-1 space-y-2 px-3">
+                  <div class="h-2.5 w-3/4 animate-pulse rounded-full bg-[#2c3230]"></div>
+                  <div class="h-2 w-1/2 animate-pulse rounded-full bg-[#242927]"></div>
                 </div>
               </div>
-            </div>
-
-            <!-- Informations du prêche -->
-            <div class="flex-1 min-w-0 flex flex-col justify-center">
-              <span
-                class="text-[10px] font-semibold text-emerald-400 uppercase tracking-wider mb-0.5"
-              >
-                {{ preche.theme }}
-              </span>
-
-              <h4
-                class="text-xs font-semibold text-white truncate group-hover:text-emerald-300 transition-colors"
-              >
-                {{ preche.titre }}
-              </h4>
-
-              <p class="text-[11px] text-slate-400 truncate mt-0.5">
-                {{ preche.oustaz }}
-              </p>
-
-              <!-- Durée -->
-              <div class="flex items-center gap-1.5 text-[10px] text-slate-500 mt-1">
-                <i class="pi pi-clock text-[9px]"></i>
-                <span>{{ preche.duree }}</span>
-              </div>
-            </div>
+            }
           </div>
-        } @empty {
-          <!-- Aucun résultat -->
-          <div
-            class="col-span-full flex flex-col items-center justify-center text-center py-12 px-4 rounded-3xl bg-slate-900/40 border border-slate-800/60"
-          >
-            <i class="pi pi-search text-2xl text-slate-600 mb-2"></i>
-            <h4 class="text-xs font-semibold text-white">Aucun prêche trouvé</h4>
-            <p class="text-[11px] text-slate-400 mt-1">
-              Aucun résultat ne correspond à votre recherche ou filtre sélectionné.
-            </p>
+        } @else if (quickCards.length > 0) {
+          <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+            @for (card of quickCards; track card.id) {
+              <a
+                [routerLink]="card.route"
+                class="group flex h-16 items-center overflow-hidden rounded-xl bg-[#1b1e1d] transition hover:bg-[#252a28] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 active:scale-[0.98] sm:h-[72px]"
+                [attr.aria-label]="'Ouvrir ' + card.title"
+              >
+                <span class="h-16 w-16 shrink-0 bg-[#2a2f2d] sm:h-[72px] sm:w-[72px]">
+                  <app-media-artwork
+                    [src]="card.imageUrl"
+                    [alt]="card.title"
+                    [icon]="card.icon"
+                    iconToneClass="text-emerald-300/80 text-xl"
+                  />
+                </span>
+                <span class="min-w-0 px-3">
+                  <span class="line-clamp-2 block text-[13px] font-bold leading-tight text-white">
+                    {{ card.title }}
+                  </span>
+                  <span class="mt-1 block truncate text-[10px] text-slate-400">
+                    {{ card.subtitle }}
+                  </span>
+                </span>
+              </a>
+            }
           </div>
         }
-      </div>
+      </section>
+
+      <!-- B. Sélection du moment -->
+      <section class="mt-8" aria-labelledby="spotlight-title">
+        <h2 id="spotlight-title" class="text-[25px] font-extrabold tracking-tight text-white">
+          Sélection du moment
+        </h2>
+
+        @if (spotlight; as spot) {
+          <div class="mt-3 flex items-center gap-4 rounded-2xl bg-[#1b1e1d] p-4">
+            <div class="h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-[#2a2f2d] shadow-lg sm:h-28 sm:w-28">
+              <app-media-artwork
+                [src]="spot.imageUrl"
+                [alt]="spot.title"
+                icon="pi-book"
+                fallbackSrc="/logo2.jpg"
+                iconToneClass="text-emerald-300/70 text-3xl"
+              />
+            </div>
+
+            <div class="min-w-0 flex-1">
+              <span
+                class="text-[10px] font-bold uppercase tracking-[0.18em]"
+                [ngClass]="libraryAccentClass(spot.library)"
+              >
+                {{ spot.libraryLabel }}
+              </span>
+              <h3 class="mt-1 line-clamp-2 text-xl font-extrabold leading-tight text-white">
+                {{ spot.title }}
+              </h3>
+              <p class="mt-1 truncate text-xs font-medium text-slate-400">
+                {{ spot.author }} · {{ spot.recitationCount }} récitation{{
+                  spot.recitationCount === 1 ? '' : 's'
+                }}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              (click)="playSpotlight()"
+              [attr.aria-label]="
+                (isSpotlightPlaying() ? 'Mettre en pause ' : 'Lire ') +
+                spot.title +
+                ' par ' +
+                spot.author
+              "
+              [attr.aria-pressed]="isSpotlightPlaying()"
+              class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-emerald-400 text-black shadow-[0_8px_24px_rgba(52,211,153,0.35)] transition hover:scale-105 hover:bg-emerald-300 active:scale-95 sm:h-14 sm:w-14"
+            >
+              <i
+                class="pi text-base"
+                [ngClass]="isSpotlightPlaying() ? 'pi-pause' : 'pi-play'"
+              ></i>
+            </button>
+          </div>
+        } @else if (isDiscoveryLoading) {
+          <div class="mt-3 flex items-center gap-4 rounded-2xl bg-[#151817] p-4">
+            <div class="h-24 w-24 shrink-0 animate-pulse rounded-xl bg-[#262b29] sm:h-28 sm:w-28"></div>
+            <div class="flex-1 space-y-3">
+              <div class="h-2.5 w-20 animate-pulse rounded-full bg-[#2c3230]"></div>
+              <div class="h-5 w-2/3 animate-pulse rounded-full bg-[#2c3230]"></div>
+              <div class="h-2.5 w-1/2 animate-pulse rounded-full bg-[#242927]"></div>
+            </div>
+          </div>
+        }
+      </section>
+
+      <!-- C. Écoutés récemment / À découvrir -->
+      @if (visibleRecentCards.length > 0) {
+        <section class="mt-8" aria-labelledby="recent-title">
+          <div class="flex items-end justify-between gap-3">
+            <h2 id="recent-title" class="text-[25px] font-extrabold tracking-tight text-white">
+              {{ recentTitle }}
+            </h2>
+
+            @if (recentCards.length > 4) {
+              <button
+                type="button"
+                (click)="toggleRecent()"
+                class="pb-1 text-[11px] font-bold text-slate-300 transition hover:text-white"
+              >
+                {{ recentExpanded ? 'Réduire' : 'Tout afficher' }}
+              </button>
+            }
+          </div>
+
+          <div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            @for (card of visibleRecentCards; track card.key) {
+              <button
+                type="button"
+                (click)="playCard(card)"
+                class="group min-w-0 text-left active:scale-[0.98]"
+                [attr.aria-label]="
+                  (isCardPlaying(card) ? 'Mettre en pause ' : 'Lire ') +
+                  card.title +
+                  ' par ' +
+                  card.subtitle
+                "
+                [attr.aria-pressed]="isCardPlaying(card)"
+              >
+                <span
+                  class="relative block aspect-square w-full overflow-hidden rounded-xl bg-[#1b1e1d] shadow-lg"
+                >
+                  <app-media-artwork
+                    [src]="card.imageUrl"
+                    [alt]="card.title"
+                    [icon]="card.library === 'preches' ? 'pi-microphone' : 'pi-book'"
+                    fallbackSrc="/logo2.jpg"
+                    iconToneClass="text-emerald-300/60 text-4xl"
+                  />
+
+                  <span
+                    class="absolute bottom-2 right-2 flex h-10 w-10 items-center justify-center rounded-full bg-emerald-400 text-black shadow-xl transition group-hover:scale-105"
+                  >
+                    <i
+                      class="pi text-sm"
+                      [ngClass]="isCardPlaying(card) ? 'pi-pause' : 'pi-play'"
+                    ></i>
+                  </span>
+                </span>
+
+                <span class="mt-2 block truncate text-sm font-bold text-white">
+                  {{ card.title }}
+                </span>
+                <span class="mt-0.5 block truncate text-[11px] font-medium text-slate-400">
+                  {{ card.subtitle }}
+                </span>
+              </button>
+            }
+          </div>
+        </section>
+      }
+
+      <!-- D. Auteurs, Khassidas, Taissir -->
+      @for (section of peopleSections; track section.id) {
+        @if (section.cards.length > 0) {
+          <section class="mt-8" [attr.aria-labelledby]="section.id + '-title'">
+            <div class="flex items-end justify-between gap-3">
+              <h2 [id]="section.id + '-title'" class="text-[25px] font-extrabold tracking-tight text-white">
+                {{ section.title }}
+              </h2>
+
+              @if (section.cards.length > peoplePreviewLimit) {
+                <button
+                  type="button"
+                  (click)="togglePeople()"
+                  class="pb-1 text-[11px] font-bold text-slate-300 transition hover:text-white"
+                >
+                  {{ peopleExpanded ? 'Réduire' : 'Tout afficher' }}
+                </button>
+              }
+            </div>
+
+            <div
+              class="-mx-4 mt-3 flex gap-3 overflow-x-auto px-4 pb-2 scrollbar-none"
+              role="list"
+              [attr.aria-label]="'Personnes de ' + section.title"
+            >
+              @for (person of visiblePersonCards(section.cards); track person.key) {
+                <a
+                  [routerLink]="person.route"
+                  role="listitem"
+                  class="group w-32 shrink-0 snap-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 sm:w-36"
+                  [attr.aria-label]="'Voir la page de ' + person.name"
+                >
+                  <span
+                    class="block aspect-square w-full overflow-hidden rounded-2xl border border-white/5 bg-[#1b1e1d]"
+                  >
+                    <app-media-artwork
+                      [src]="person.imageUrl"
+                      [alt]="person.name"
+                      [icon]="
+                        person.type === 'author'
+                          ? 'pi-pen-to-square'
+                          : person.type === 'group'
+                            ? 'pi-users'
+                            : person.type === 'oustaz'
+                              ? 'pi-microphone'
+                              : 'pi-user'
+                      "
+                      [iconToneClass]="personIconToneClass(person.type) + ' text-3xl'"
+                    />
+                  </span>
+                  <span class="mt-2 block truncate text-xs font-bold text-white">
+                    {{ person.name }}
+                  </span>
+                  <span class="mt-0.5 block truncate text-[10px] text-slate-400">
+                    {{ person.subtitle }}
+                  </span>
+                </a>
+              }
+            </div>
+          </section>
+        }
+      }
     }
-  </section>
-  <!-- Footer / Copyright -->
-  <footer class="mt-12 mb-6 text-center">
-    <p class="text-[11px] text-slate-500 font-medium">
-      © {{ currentYear }} <span class="text-slate-400 font-semibold">Moussa Ndiaye</span>. Tous
-      droits réservés.
-    </p>
-  </footer>
+
+    <!-- E. Prêches -->
+    @if (showPrechesSection) {
+      <section
+        id="preches-section"
+        class="scroll-mt-24"
+        [class.mt-10]="!searchActive"
+        [class.mt-7]="searchActive"
+        aria-labelledby="preches-title"
+      >
+        <div class="flex items-end justify-between gap-3">
+          <div>
+            <h2 id="preches-title" class="text-[25px] font-extrabold tracking-tight text-white">
+              @if (searchActive) {
+                Résultats ({{ filteredPreches.length }})
+              } @else {
+                Prêches récents
+              }
+            </h2>
+            <p class="mt-1 text-[11px] text-slate-400">
+              @if (searchActive) {
+                Prêches correspondant à votre recherche
+              } @else {
+                Écoutez les dernières interventions disponibles
+              }
+            </p>
+          </div>
+
+          @if (searchActive) {
+            <button
+              type="button"
+              (click)="searchQuery = ''; applyFilter()"
+              class="pb-1 text-[11px] font-bold text-emerald-400 hover:text-emerald-300"
+            >
+              Réinitialiser
+            </button>
+          }
+        </div>
+
+        @if (isLoading) {
+          <div class="flex flex-col items-center justify-center py-12 text-slate-500">
+            <i class="pi pi-spin pi-spinner mb-2 text-xl text-emerald-400"></i>
+            <span class="text-xs">Chargement des prêches...</span>
+          </div>
+        } @else if (errorMessage) {
+          <div
+            class="mt-4 flex flex-col items-center justify-center rounded-3xl border border-white/5 bg-[#131615] px-4 py-16 text-center"
+          >
+            <div
+              class="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#202422] text-slate-500"
+            >
+              <i class="pi pi-exclamation-triangle text-2xl text-slate-400"></i>
+            </div>
+            <h4 class="text-xs font-semibold text-white">Impossible de charger les prêches</h4>
+            <p class="mt-1 max-w-xs text-[11px] leading-relaxed text-slate-400">
+              {{ errorMessage }}
+            </p>
+            <button
+              type="button"
+              (click)="retryLoad()"
+              class="mt-4 rounded-full bg-emerald-400 px-5 py-2 text-xs font-bold text-black transition hover:bg-emerald-300"
+            >
+              Réessayer
+            </button>
+          </div>
+        } @else {
+          <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            @for (preche of visiblePreches; track preche.id) {
+              <div
+                (click)="play(preche)"
+                role="button"
+                tabindex="0"
+                (keydown)="onCardKeydown($event, preche)"
+                class="group relative flex cursor-pointer items-center gap-3.5 rounded-2xl border border-white/5 bg-[#171a19] p-3 transition-all hover:bg-[#202422] active:scale-[0.98]"
+              >
+                <div class="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-[#2a2f2d] shadow-md">
+                  <app-media-artwork
+                    [src]="preche.imageUrl"
+                    [alt]="preche.titre"
+                    icon="pi-microphone"
+                    fallbackSrc="/logo2.jpg"
+                    iconToneClass="text-rose-300/60 text-2xl"
+                  />
+
+                  <div
+                    class="absolute inset-0 flex items-center justify-center bg-slate-950/40 transition-opacity"
+                    [ngClass]="{
+                      'opacity-100': isCurrentPlaying(preche),
+                      'opacity-0 group-hover:opacity-100': !isCurrentPlaying(preche),
+                    }"
+                  >
+                    <div
+                      class="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-400 text-black shadow-lg"
+                    >
+                      @if (isPlaying() && isCurrentPlaying(preche)) {
+                        <i class="pi pi-pause text-xs"></i>
+                      } @else {
+                        <i class="pi pi-play ml-0.5 text-xs"></i>
+                      }
+                    </div>
+                  </div>
+                </div>
+
+                <div class="flex min-w-0 flex-1 flex-col justify-center">
+                  <span
+                    class="mb-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-400"
+                  >
+                    {{ preche.theme }}
+                  </span>
+                  <h4 class="truncate text-xs font-semibold text-white transition-colors group-hover:text-emerald-300">
+                    {{ preche.titre || preche.theme }}
+                  </h4>
+                  <p class="mt-0.5 truncate text-[11px] text-slate-400">
+                    {{ preche.oustaz }}
+                  </p>
+                  <div class="mt-1 flex items-center gap-1.5 text-[10px] text-slate-500">
+                    <i class="pi pi-clock text-[9px]"></i>
+                    <span>{{ preche.duree }}</span>
+                  </div>
+                </div>
+              </div>
+            } @empty {
+              <div
+                class="col-span-full flex flex-col items-center justify-center rounded-3xl border border-white/5 bg-[#131615] px-4 py-12 text-center"
+              >
+                <i class="pi pi-search mb-2 text-2xl text-slate-600"></i>
+                <h4 class="text-xs font-semibold text-white">Aucun prêche trouvé</h4>
+                <p class="mt-1 text-[11px] text-slate-400">
+                  Aucun résultat ne correspond à votre recherche.
+                </p>
+              </div>
+            }
+          </div>
+
+          <!-- Aperçu borné : le reste de la liste reste accessible -->
+          @if (hasMorePreches) {
+            <div class="mt-5 flex justify-center">
+              <button
+                type="button"
+                (click)="togglePreches()"
+                [attr.aria-expanded]="prechesExpanded"
+                class="inline-flex items-center gap-2 rounded-full border border-white/10 bg-[#171a19] px-5 py-2.5 text-xs font-bold text-slate-200 transition hover:bg-[#202422] hover:text-white active:scale-95"
+              >
+                {{ prechesExpanded ? 'Voir moins' : 'Voir plus' }}
+                <i
+                  class="pi text-[10px]"
+                  [ngClass]="prechesExpanded ? 'pi-chevron-up' : 'pi-chevron-down'"
+                ></i>
+              </button>
+            </div>
+          }
+        }
+      </section>
+    }
+
+    <!-- Footer -->
+    <footer class="mb-2 mt-12 text-center">
+      <p class="text-[11px] font-medium text-slate-500">
+        © {{ currentYear }} <span class="font-semibold text-slate-400">Moussa Ndiaye</span>. Tous
+        droits réservés.
+      </p>
+    </footer>
+  </div>
 </div>
 
 <!-- Navigation fixe PWA sur mobile -->

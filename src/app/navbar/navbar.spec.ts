@@ -38,9 +38,9 @@ describe('Navbar', () => {
     expect(hrefs).toEqual(['/Accueil', '/khassidas', '/taissir', '/Favoris', '/Hors-ligne']);
   });
 
-  it('should keep the existing profile control', () => {
+  it('should not render a profile control (no authentication is available)', () => {
     const compiled = fixture.nativeElement as HTMLElement;
 
-    expect(compiled.querySelector('button[aria-label="Profil"]')).not.toBeNull();
+    expect(compiled.querySelector('button[aria-label="Profil"]')).toBeNull();
   });
 });

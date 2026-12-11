@@ -1,8 +1,12 @@
-import { Injectable } from '@angular/core';
+import { Injectable, signal, Signal } from '@angular/core';
 import { BehaviorSubject, Observable } from 'rxjs';
-import { audioTrackKey } from '../model/audio-track.model';
+import { AudioLibrary, AudioTrack, audioTrackKey } from '../model/audio-track.model';
 import { Preche } from '../model/preche.model';
-import { StoredTrack, StoredTrackCollection } from '../model/stored-track.model';
+import {
+  StoredTrack,
+  StoredTrackCollection,
+  StoredTrackDisplay,
+} from '../model/stored-track.model';
 import { toStoredTrackFromPreche } from '../storage/stored-track.mapper';
 import {
   StoredTrackMigrationResult,
@@ -18,20 +22,22 @@ export const FAVORIS_STORAGE_KEY = 'warate_favoris';
 const MAX_WRITE_ATTEMPTS = 3;
 
 /**
- * Service des favoris de la bibliothèque Prêches.
+ * Service des favoris de toutes les bibliothèques.
  *
- * L'API publique reste centrée sur `Preche` afin de ne pas modifier les
- * composants existants. Le stockage interne est délégué à `StoredTrackStore`,
- * qui prend en charge la version 2, la migration des anciennes listes, la
- * déduplication, la quarantaine et les backups.
+ * L'API historique reste centrée sur `Preche` afin de ne pas modifier les
+ * composants existants ; elle est désormais un simple wrapper de l'API
+ * générique `toggleTrack()` / `isTrackFavorite()`. Le stockage interne est
+ * délégué à `StoredTrackStore`, qui prend en charge la version 2, la migration
+ * des anciennes listes, la déduplication, la quarantaine et les backups.
  *
  * La collection complète est conservée en mémoire : les entrées appartenant à
- * d'autres bibliothèques ne sont jamais supprimées lors d'une modification des
- * favoris Prêches.
+ * d'autres bibliothèques ne sont jamais supprimées lors d'une modification.
  *
- * `toggleFavoris()` relit la collection persistée avant chaque écriture et ne
- * modifie que la clé concernée : un ajout concurrent dans un autre onglet ne
- * peut donc pas être écrasé par une collection mémoire périmée.
+ * `toggleTrack()` (comme `toggleFavoris()`) relit la collection persistée avant
+ * chaque écriture et ne modifie que la clé concernée : un ajout concurrent
+ * dans un autre onglet ne peut donc pas être écrasé par une collection mémoire
+ * périmée. Toute l'identité passe par `audioTrackKey()` (`library:id`), jamais
+ * par le seul `id`.
  * `syncFromExternalStorage()` intègre passivement une écriture externe sans
  * jamais écrire ni migrer.
  */
@@ -48,6 +54,18 @@ export class FavorisService {
 
   private readonly favorisSubject: BehaviorSubject<Preche[]>;
   favorisWarate$: Observable<Preche[]>;
+
+  /** Clés `library:id` des favoris persistés, sous forme de signal réactif. */
+  private readonly favoriteKeysState = signal<ReadonlySet<string>>(new Set<string>());
+
+  /**
+   * Signal des clés favorites.
+   *
+   * Il est recalculé après chaque écriture vérifiée et après chaque
+   * synchronisation externe, afin que les actions du mini-player réagissent
+   * sans dépendre de la liste `Preche[]` ni d'un changement de piste.
+   */
+  readonly favoriteKeys: Signal<ReadonlySet<string>> = this.favoriteKeysState.asReadonly();
 
   constructor() {
     const migration = this.store.migrate();
@@ -68,10 +86,32 @@ export class FavorisService {
     const initial = this.toPreches(this.collection);
     this.favorisSubject = new BehaviorSubject<Preche[]>(initial);
     this.favorisWarate$ = this.favorisSubject.asObservable();
+    this.publishFavoriteKeys();
   }
 
   /**
    * Ajoute ou retire un prêche des favoris.
+   *
+   * Wrapper historique de l'écriture générique : aucune mécanique de stockage
+   * n'est dupliquée ici.
+   */
+  toggleFavoris(preche: Preche): void {
+    this.toggleStoredTrack(toStoredTrackFromPreche(preche));
+  }
+
+  /**
+   * Ajoute ou retire une piste générique des favoris.
+   *
+   * `display` est conservé tel quel dans l'entrée stockée ; il ne participe
+   * jamais à l'identité, portée exclusivement par `audioTrackKey(track)`.
+   */
+  toggleTrack(track: AudioTrack, display?: StoredTrackDisplay): void {
+    const stored: StoredTrack = display === undefined ? { track } : { track, display };
+    this.toggleStoredTrack(stored);
+  }
+
+  /**
+   * Écriture commune aux deux API.
    *
    * La décision est calculée sur la collection réellement persistée, jamais
    * sur la seule collection mémoire : les favoris ajoutés ou retirés par un
@@ -80,14 +120,13 @@ export class FavorisService {
    * interne et le `BehaviorSubject` ne sont mis à jour qu'après une écriture
    * réussie : en cas d'échec, aucune fausse confirmation n'est émise.
    */
-  toggleFavoris(preche: Preche): void {
+  private toggleStoredTrack(stored: StoredTrack): void {
     if (this.readOnly) {
       throw new StoredTrackStorageError(
         'Favoris en lecture seule : les données existantes doivent être conservées.',
       );
     }
 
-    const stored = toStoredTrackFromPreche(preche);
     const key = audioTrackKey(stored.track);
     let lastError: unknown;
 
@@ -199,6 +238,7 @@ export class FavorisService {
 
     this.collection = { version: 2, items: [...read.collection.items] };
     this.persistedRaw = read.raw;
+    this.publishFavoriteKeys();
 
     if (changed) {
       this.favorisSubject.next(this.toPreches(this.collection));
@@ -209,9 +249,37 @@ export class FavorisService {
 
   /** Indique si le prêche correspond à un favori enregistré. */
   isFavoris(preche: Preche): boolean {
-    const key = audioTrackKey(toStoredTrackFromPreche(preche).track);
+    return this.isTrackFavorite(toStoredTrackFromPreche(preche).track);
+  }
 
-    return this.collection.items.some((item) => audioTrackKey(item.track) === key);
+  /**
+   * Indique si la piste correspond à un favori enregistré.
+   *
+   * L'identité est `library:id` : un prêche et une khassida partageant le même
+   * `id` restent deux favoris distincts.
+   */
+  isTrackFavorite(track: Pick<AudioTrack, 'library' | 'id'>): boolean {
+    return this.favoriteKeysState().has(audioTrackKey(track));
+  }
+
+  /**
+   * Liste les favoris persistés, éventuellement filtrés par bibliothèque.
+   *
+   * Prépare la consultation multi-bibliothèques (phase E) sans encore modifier
+   * la page Favoris. Les entrées retournées sont des copies superficielles :
+   * un appelant ne peut pas muter la collection interne.
+   */
+  listFavoriteTracks(library?: AudioLibrary): StoredTrack[] {
+    const items =
+      library === undefined
+        ? this.collection.items
+        : this.collection.items.filter((item) => item.track.library === library);
+
+    return items.map((item) => ({
+      ...item,
+      track: { ...item.track },
+      ...(item.display === undefined ? {} : { display: { ...item.display } }),
+    }));
   }
 
   /**
@@ -235,7 +303,15 @@ export class FavorisService {
     this.collection = { version: 2, items: [...collection.items] };
     this.persistedRaw = raw;
     this.readOnly = false;
+    this.publishFavoriteKeys();
     this.favorisSubject.next(this.toPreches(this.collection));
+  }
+
+  /** Recalcule le signal des clés favorites à partir de la collection courante. */
+  private publishFavoriteKeys(): void {
+    this.favoriteKeysState.set(
+      new Set(this.collection.items.map((item) => audioTrackKey(item.track))),
+    );
   }
 
   /**

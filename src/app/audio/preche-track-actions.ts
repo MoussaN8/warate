@@ -27,6 +27,19 @@ export class PrecheTrackActions implements TrackActions {
     return preche ? this.favoris.isFavoris(preche) : false;
   }
 
+  /**
+   * Projection réactive de l'état « favori » pour la piste.
+   *
+   * L'identité est `library:id`, exactement comme `FavorisService`. La
+   * dépendance est le signal des clés favorites, actualisé après chaque
+   * écriture vérifiée ou synchronisation externe.
+   */
+  isFavoriteSignal(track: AudioTrack): Signal<boolean> {
+    const key = audioTrackKey(track);
+
+    return computed(() => this.catalog.get(track) !== null && this.favoris.favoriteKeys().has(key));
+  }
+
   toggleFavorite(track: AudioTrack): void {
     const preche = this.catalog.get(track);
 

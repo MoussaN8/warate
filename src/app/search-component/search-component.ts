@@ -1,6 +1,6 @@
 import { Component, inject, model, OnInit } from '@angular/core';
 import { Preche } from '../model/preche.model';
-import { PrecheService } from '../services/preche';
+import { PRECHE_SOURCE } from '../services/preche-source';
 import { PrechePlayer } from '../audio/preche-player';
 import { FormsModule } from '@angular/forms';
 @Component({
@@ -10,7 +10,7 @@ import { FormsModule } from '@angular/forms';
   styleUrl: './search-component.css',
 })
 export class SearchComponent implements OnInit {
-  private precheService = inject(PrecheService);
+  private precheService = inject(PRECHE_SOURCE);
   private prechePlayer = inject(PrechePlayer);
 
   // Données

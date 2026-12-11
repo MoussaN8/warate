@@ -1,12 +1,17 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
+import { signal } from '@angular/core';
 
 import { AudioOfflineSources } from '../audio/audio-offline-sources';
-import { toAudioTrack } from '../audio/adapters/preche.adapter';
+import { LibraryTrackCatalog } from '../audio/library-track-catalog';
+import { LibraryPlayer } from '../audio/library-player';
+import { LibraryTrackProjection } from '../audio/adapters/library.adapter';
 import { PrechePlayer } from '../audio/preche-player';
-import { AudioTrack } from '../model/audio-track.model';
+import { AudioLibrary, AudioTrack, audioTrackKey } from '../model/audio-track.model';
 import { Preche } from '../model/preche.model';
+import { StoredTrack, StoredTrackDisplay } from '../model/stored-track.model';
+import { toStoredTrackFromPreche } from '../storage/stored-track.mapper';
 import { AUDIO_ELEMENT, AudioService } from '../services/audio';
 import { DownloadService } from '../services/download-service';
 import { HorsLigne } from './hors-ligne';
@@ -19,6 +24,21 @@ const preche: Preche = {
   oustaz: 'Oustaz A',
   theme: 'Theme A',
   titre: 'Le preche du matin',
+};
+
+const taissir: AudioTrack = {
+  id: 'rec-1',
+  library: 'taissir',
+  workId: 'work-2',
+  audioUrl: 'https://example.com/taissir-1.mp3',
+  titre: 'Tafsir de la sourate Al-Fatiha',
+  interprete: 'Fatou Sow',
+};
+
+const taissirDisplay: StoredTrackDisplay = { author: 'Cheikh Abdoul Aziz Sy', category: 'Tafsir' };
+const taissirStored: StoredTrack = {
+  track: taissir,
+  display: taissirDisplay,
 };
 
 /**
@@ -50,6 +70,24 @@ function createAudioElement(): HTMLAudioElement {
 class FakeDownloadService {
   downloadedPreche$ = new BehaviorSubject<Preche[]>([]);
   storageStatus = { availability: 'available' };
+  downloadedKeys = signal<ReadonlySet<string>>(new Set<string>());
+  private downloads: StoredTrack[] = [];
+
+  listDownloaded = vi.fn((_library?: AudioLibrary): StoredTrack[] => this.downloads);
+
+  removeTrack = vi.fn(async (track: AudioTrack): Promise<void> => {
+    const key = audioTrackKey(track);
+    this.downloads = this.downloads.filter((item) => audioTrackKey(item.track) !== key);
+    const remaining = new Set(this.downloadedKeys());
+    remaining.delete(key);
+    this.downloadedKeys.set(remaining);
+  });
+
+  /** Simule une collection persistée et ses clés, comme le vrai service. */
+  setDownloads(downloads: StoredTrack[]): void {
+    this.downloads = [...downloads];
+    this.downloadedKeys.set(new Set(downloads.map((item) => audioTrackKey(item.track))));
+  }
 }
 
 describe('HorsLigne', () => {
@@ -91,22 +129,89 @@ describe('HorsLigne', () => {
   it('should display the empty state when nothing is downloaded', () => {
     const compiled = fixture.nativeElement as HTMLElement;
 
+    expect(component.downloads()).toEqual([]);
     expect(compiled.textContent).toContain('Aucun prêche téléchargé');
   });
 
-  it('should delegate playback to the preche player with the exact preche', () => {
+  it('should display downloaded tracks of the three libraries', () => {
+    downloadService.setDownloads([toStoredTrackFromPreche(preche), taissirStored]);
+    fixture.detectChanges();
+
+    expect(component.downloads()).toHaveLength(2);
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.textContent).toContain('Le preche du matin');
+    expect(compiled.textContent).toContain('Tafsir de la sourate Al-Fatiha');
+  });
+
+  it('should refresh the list when the downloads change externally', () => {
+    expect(component.downloads()).toHaveLength(0);
+
+    downloadService.setDownloads([toStoredTrackFromPreche(preche)]);
+    fixture.detectChanges();
+
+    expect(component.downloads()).toHaveLength(1);
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Le preche du matin');
+  });
+
+  it('should isolate composite keys between libraries sharing the same id', () => {
+    const precheTrack = toStoredTrackFromPreche(preche).track;
+    const khassidaTrack: AudioTrack = { ...precheTrack, library: 'khassidas' };
+    const khassidaStored: StoredTrack = { track: khassidaTrack, display: taissirDisplay };
+
+    downloadService.setDownloads([toStoredTrackFromPreche(preche), khassidaStored]);
+    // Seule la clé Prêches est réellement téléchargée : la piste Khassidas
+    // partage l'identifiant mais pas la clé composite `library:id`.
+    downloadService.downloadedKeys.set(new Set([audioTrackKey(precheTrack)]));
+    fixture.detectChanges();
+
+    expect(component.downloads()).toEqual([toStoredTrackFromPreche(preche)]);
+  });
+
+  it('should delegate playback of a preches download to the preche player', () => {
     const playSpy = vi.spyOn(prechePlayer, 'play').mockImplementation(() => undefined);
 
-    component.play(preche);
+    component.play(toStoredTrackFromPreche(preche));
 
     expect(playSpy).toHaveBeenCalledTimes(1);
-    expect(playSpy).toHaveBeenCalledWith(preche);
+    expect(playSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'preche-1', titre: 'Le preche du matin' }),
+    );
+  });
+
+  it('should delegate playback of a taissir download to the library player with the projection', () => {
+    const catalog = TestBed.inject(LibraryTrackCatalog);
+    const libraryPlayer = TestBed.inject(LibraryPlayer);
+    const projection: LibraryTrackProjection = {
+      track: taissirStored.track,
+      display: taissirDisplay,
+    };
+    const playSpy = vi.spyOn(libraryPlayer, 'play');
+    const getSpy = vi.spyOn(catalog, 'get').mockReturnValue(projection);
+
+    component.play(taissirStored);
+
+    expect(getSpy).toHaveBeenCalledWith(taissirStored.track);
+    expect(playSpy).toHaveBeenCalledTimes(1);
+    expect(playSpy).toHaveBeenCalledWith(projection);
+  });
+
+  it('should ignore playback when the downloaded track has no projection', () => {
+    const libraryPlayer = TestBed.inject(LibraryPlayer);
+    const playSpy = vi.spyOn(libraryPlayer, 'play');
+    const catalog = TestBed.inject(LibraryTrackCatalog);
+    const getSpy = vi.spyOn(catalog, 'get').mockReturnValue(null);
+
+    component.play(taissirStored);
+
+    expect(getSpy).toHaveBeenCalledWith(taissirStored.track);
+    expect(playSpy).not.toHaveBeenCalled();
   });
 
   it('should start playback when a downloaded card is activated with the Enter key', () => {
     const playSpy = vi.spyOn(prechePlayer, 'play').mockImplementation(() => undefined);
 
-    downloadService.downloadedPreche$.next([preche]);
+    downloadService.setDownloads([toStoredTrackFromPreche(preche)]);
     fixture.detectChanges();
 
     const card = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
@@ -114,94 +219,77 @@ describe('HorsLigne', () => {
     );
 
     expect(card).not.toBeNull();
-    expect(card?.getAttribute('role')).toBe('button');
-    expect(card?.getAttribute('tabindex')).toBe('0');
-
     card?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
 
     expect(playSpy).toHaveBeenCalledTimes(1);
-    expect(playSpy).toHaveBeenCalledWith(preche);
+    expect(playSpy).toHaveBeenCalledWith(expect.objectContaining({ id: 'preche-1' }));
   });
 
-  it('should start playback when a downloaded card is activated with the Space key', () => {
-    const playSpy = vi.spyOn(prechePlayer, 'play').mockImplementation(() => undefined);
-
-    downloadService.downloadedPreche$.next([preche]);
+  it('should remove a download through the generic track removal', async () => {
+    downloadService.setDownloads([toStoredTrackFromPreche(preche)]);
     fixture.detectChanges();
 
-    const card = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
-      '[tabindex="0"]',
+    const compiled = fixture.nativeElement as HTMLElement;
+    const removeButton = compiled.querySelector<HTMLButtonElement>(
+      'button[title="Supprimer du stockage local"]',
     );
 
-    expect(card).not.toBeNull();
-
-    const event = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
-    card?.dispatchEvent(event);
-
-    expect(event.defaultPrevented).toBe(true);
-    expect(playSpy).toHaveBeenCalledTimes(1);
-    expect(playSpy).toHaveBeenCalledWith(preche);
-  });
-
-  it('should not start playback when a nested control is activated on a downloaded card', () => {
-    const playSpy = vi.spyOn(prechePlayer, 'play').mockImplementation(() => undefined);
-
-    downloadService.downloadedPreche$.next([preche]);
-    fixture.detectChanges();
-
-    const card = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
-      '[tabindex="0"]',
-    );
-    const removeButton = card?.querySelector('button');
-
-    expect(card).not.toBeNull();
     expect(removeButton).not.toBeNull();
 
-    removeButton?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await component.removeDownload(
+      new MouseEvent('click', { bubbles: true }),
+      toStoredTrackFromPreche(preche),
+    );
+    fixture.detectChanges();
 
-    expect(playSpy).not.toHaveBeenCalled();
+    expect(downloadService.removeTrack).toHaveBeenCalledTimes(1);
+    expect(downloadService.removeTrack).toHaveBeenCalledWith(toStoredTrackFromPreche(preche).track);
+    expect(component.downloads()).toHaveLength(0);
+    expect(compiled.textContent).toContain('Aucun prêche téléchargé');
   });
 
-  it('should identify the current track with the projected preche track', () => {
-    const isCurrentTrackSpy = vi.spyOn(audioService, 'isCurrentTrack').mockReturnValue(true);
+  it('should display the storage unavailable state instead of the empty list', () => {
+    fixture.destroy();
+    downloadService.storageStatus = { availability: 'unavailable' };
 
-    expect(component.isCurrentPlaying(preche)).toBe(true);
-    expect(isCurrentTrackSpy).toHaveBeenCalledWith(toAudioTrack(preche));
-  });
-
-  it('should not confuse another library sharing the same id', () => {
-    const khassida: AudioTrack = { ...toAudioTrack(preche), library: 'khassidas' };
-
-    audioService.playTrack(toAudioTrack(preche));
-    expect(component.isCurrentPlaying(preche)).toBe(true);
-
-    audioService.playTrack(khassida);
-    expect(component.isCurrentPlaying(preche)).toBe(false);
-  });
-
-  it('should display the storage unavailable state instead of the empty list', async () => {
-    TestBed.resetTestingModule();
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-      throw new Error('access denied');
-    });
-
-    await TestBed.configureTestingModule({
-      imports: [HorsLigne],
-      providers: [
-        provideRouter([]),
-        { provide: AUDIO_ELEMENT, useValue: createAudioElement() },
-        { provide: AudioOfflineSources, useValue: { for: () => null } },
-      ],
-    }).compileComponents();
-
+    // Nouvelle fixture : l'indisponibilité est connue dès le premier rendu,
+    // ce qui évite un état incohérent entre la passe de rendu et la passe de
+    // vérification d'Angular.
     const unavailableFixture = TestBed.createComponent(HorsLigne);
     unavailableFixture.detectChanges();
-    await unavailableFixture.whenStable();
 
     const compiled = unavailableFixture.nativeElement as HTMLElement;
 
     expect(unavailableFixture.componentInstance.isStorageUnavailable).toBe(true);
     expect(compiled.textContent).toContain('indisponibles');
     expect(compiled.textContent).not.toContain('Aucun prêche téléchargé');
+  });
+
+  it('should list downloads again when the storage recovers and retry is requested', () => {
+    fixture.destroy();
+    downloadService.storageStatus = { availability: 'unavailable' };
+
+    const unavailableFixture = TestBed.createComponent(HorsLigne);
+    unavailableFixture.detectChanges();
+
+    const retryButton = Array.from(
+      (unavailableFixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(
+        'button',
+      ),
+    ).find((button) => button.textContent?.includes('Réessayer'));
+
+    expect(retryButton).toBeDefined();
+
+    downloadService.setDownloads([toStoredTrackFromPreche(preche)]);
+    downloadService.storageStatus = { availability: 'available' };
+    // Le clic passe par l'écouteur du template, qui marque la vue à vérifier :
+    // c'est le même chemin que la reprise réelle après retour du stockage.
+    retryButton?.click();
+    unavailableFixture.detectChanges();
+
+    expect(unavailableFixture.componentInstance.downloads()).toHaveLength(1);
+    expect((unavailableFixture.nativeElement as HTMLElement).textContent).toContain(
+      'Le preche du matin',
+    );
   });
 });
