@@ -1,12 +1,15 @@
-import { Component, inject, OnDestroy, OnInit } from '@angular/core';
-import { FavorisService } from '../services/favoris';
-import { Observable, Subscription } from 'rxjs';
-import { Preche } from '../model/preche.model';
+import { Component, computed, inject, OnDestroy, OnInit } from '@angular/core';
 import { AsyncPipe, NgClass } from '@angular/common';
+import { Observable, Subscription } from 'rxjs';
+import { AudioLibrary, audioTrackKey } from '../model/audio-track.model';
+import { Preche } from '../model/preche.model';
+import { StoredTrack, StoredTrackDisplay } from '../model/stored-track.model';
+import { FavorisService } from '../services/favoris';
 import { AudioService } from '../services/audio';
 import { BottomNavComponent } from '../components/bottom-nav/bottom-nav';
 import { PrechePlayer } from '../audio/preche-player';
-import { toAudioTrack } from '../audio/adapters/preche.adapter';
+import { LibraryTrackCatalog } from '../audio/library-track-catalog';
+import { LibraryPlayer } from '../audio/library-player';
 
 @Component({
   selector: 'app-favoris',
@@ -15,10 +18,20 @@ import { toAudioTrack } from '../audio/adapters/preche.adapter';
   styleUrl: './favoris.css',
 })
 export class Favoris implements OnInit, OnDestroy {
-  // j'injecte le service favori et audio
+  // j'injecte le service favori, le lecteur et le catalogue des bibliothèques
   favoriService = inject(FavorisService);
   audioService = inject(AudioService);
   private prechePlayer = inject(PrechePlayer);
+  private readonly libraryCatalog = inject(LibraryTrackCatalog);
+  private readonly libraryPlayer = inject(LibraryPlayer);
+
+  /** Favoris des bibliothèques Prêches, Khassidas et Taissir. */
+  readonly favorites = computed<StoredTrack[]>(() => {
+    const keys = this.favoriService.favoriteKeys();
+    const tracks = this.favoriService.listFavoriteTracks();
+    const result = tracks.filter((favorit) => keys.has(audioTrackKey(favorit.track)));
+    return result;
+  });
 
   //on recupere les favoris via une variable
   precheFavoris$!: Observable<Preche[]>;
@@ -49,6 +62,8 @@ export class Favoris implements OnInit, OnDestroy {
         this.favorisError = true;
       },
     });
+    this.isLoading = false;
+    this.favorisError = false;
   }
 
   ngOnDestroy(): void {
@@ -66,15 +81,63 @@ export class Favoris implements OnInit, OnDestroy {
     return this.favoriService.isReadOnly;
   }
 
-  play(preche: Preche): void {
-    this.prechePlayer.play(preche);
+  /**
+   * Relance le chargement des favoris après une erreur de lecture.
+   */
+  retryFavorites(): void {
+    this.isLoading = true;
+    this.favorisError = false;
+    this.favoritesSubscription?.unsubscribe();
+    this.favoritesSubscription = this.favoriService.favorisWarate$.subscribe({
+      next: () => {
+        this.isLoading = false;
+        this.favorisError = false;
+      },
+      error: () => {
+        this.isLoading = false;
+        this.favorisError = true;
+      },
+    });
+  }
+
+  /** Libellé lisible de la bibliothèque d'origine d'une piste. */
+  libraryLabel(library: AudioLibrary): string {
+    if (library === 'preches') {
+      return 'Prêches';
+    }
+    if (library === 'khassidas') {
+      return 'Khassidas';
+    }
+    if (library === 'taissir') {
+      return 'Taissir';
+    }
+    return library;
+  }
+
+  play(stored: StoredTrack): void {
+    const track = stored.track;
+
+    if (track.library === 'preches') {
+      this.prechePlayer.play(this.toPreche(stored));
+      return;
+    }
+
+    const projection = this.libraryCatalog.get(track);
+    if (projection === null) {
+      console.warn(
+        `Aucune projection pour la piste favorite ${audioTrackKey(track)} : lecture ignorée.`,
+      );
+      return;
+    }
+
+    this.libraryPlayer.play(projection);
   }
 
   /**
    * Demarrage de la lecture via clavier (Entrée/Espace) sur une carte.
    * Les evenements issus d'un controle imbrique sont ignores.
    */
-  onCardKeydown(event: KeyboardEvent, preche: Preche): void {
+  onCardKeydown(event: KeyboardEvent, stored: StoredTrack): void {
     if (event.target !== event.currentTarget) {
       return;
     }
@@ -88,19 +151,24 @@ export class Favoris implements OnInit, OnDestroy {
       event.preventDefault();
     }
 
-    this.play(preche);
+    this.play(stored);
   }
 
-  isCurrentPlaying(preche: Preche): boolean {
-    return this.audioService.isCurrentTrack(toAudioTrack(preche));
+  isCurrentPlaying(stored: StoredTrack): boolean {
+    return this.audioService.isCurrentTrack(stored.track);
   }
 
-  removeFavorite(event: Event, preche: Preche): void {
+  removeFavorite(event: Event, stored: StoredTrack): void {
     event.stopPropagation(); // Empêche le déclenchement de la lecture au clic sur le cœur
     this.favoriteActionError = null;
 
     try {
-      this.favoriService.toggleFavoris(preche);
+      if (stored.track.library === 'preches') {
+        this.favoriService.toggleFavoris(this.toPreche(stored));
+        return;
+      }
+
+      this.favoriService.toggleTrack(stored.track, stored.display);
     } catch (error) {
       // L'erreur reste visible pour l'utilisateur : elle n'est jamais masquée.
       console.error('Erreur lors du retrait du favori :', error);
@@ -112,5 +180,21 @@ export class Favoris implements OnInit, OnDestroy {
   /** Masque le message d'erreur d'une tentative de retrait. */
   dismissFavoriteActionError(): void {
     this.favoriteActionError = null;
+  }
+
+  /** Reconstruit un `Preche` historique à partir d'une entrée générique stockée. */
+  private toPreche(stored: StoredTrack): Preche {
+    const track = stored.track;
+    const display: StoredTrackDisplay | undefined = stored.display;
+
+    return {
+      id: track.id,
+      audioUrl: track.audioUrl,
+      titre: track.titre,
+      imageUrl: track.imageUrl ?? '',
+      oustaz: display?.author ?? track.interprete ?? '',
+      theme: display?.category ?? '',
+      duree: display?.duration ?? '',
+    };
   }
 }

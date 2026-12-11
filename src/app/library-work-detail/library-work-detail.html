@@ -154,7 +154,8 @@
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           @for (entry of tracks; track entry.track.id) {
             <article
-              class="flex items-center gap-3.5 rounded-2xl border border-slate-800/80 bg-slate-900/60 p-3.5"
+              class="flex items-center gap-3.5 rounded-2xl border border-slate-800/80 bg-slate-900/60 p-3.5 transition"
+              [ngClass]="isCurrentPlaying(entry) ? 'border-emerald-500/60 bg-emerald-500/5' : ''"
               data-testid="recitation-card"
             >
               <div
@@ -219,6 +220,25 @@
                   }
                 </div>
               </div>
+
+              <button
+                type="button"
+                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-700 bg-slate-800 text-slate-200 transition hover:border-emerald-500/60 hover:bg-emerald-500 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+                data-testid="recitation-play"
+                (click)="play(entry)"
+                [attr.aria-label]="
+                  (isPlayingEntry(entry) ? 'Mettre en pause ' : 'Lire ') +
+                  entry.track.titre +
+                  ' par ' +
+                  entry.recitant.nom
+                "
+                [attr.aria-pressed]="isPlayingEntry(entry)"
+              >
+                <i
+                  class="pi text-sm"
+                  [ngClass]="isPlayingEntry(entry) ? 'pi-pause' : 'pi-play'"
+                ></i>
+              </button>
             </article>
           }
         </div>

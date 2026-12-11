@@ -1,8 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 
-import { audioTrackKey } from '../model/audio-track.model';
+import { AudioTrack, audioTrackKey } from '../model/audio-track.model';
 import { Preche } from '../model/preche.model';
-import { StoredTrack, StoredTrackCollection } from '../model/stored-track.model';
+import {
+  StoredTrack,
+  StoredTrackCollection,
+  StoredTrackDisplay,
+} from '../model/stored-track.model';
 import {
   toStoredTrackFromLegacyPreche,
   toStoredTrackFromPreche,
@@ -62,6 +66,32 @@ const khassidaTrack: StoredTrack = {
     duration: '05:00',
     category: 'Wolof',
   },
+};
+
+const khassidaRecording: AudioTrack = {
+  id: 'khassida-rec-1',
+  library: 'khassidas',
+  workId: 'khassida-work-1',
+  audioUrl: 'https://example.com/khassida-1.mp3',
+  titre: 'Le poème du matin',
+  interprete: 'Ahmadou Ndiaye',
+  imageUrl: 'https://example.com/khassida-1.jpg',
+};
+
+const khassidaDisplay: StoredTrackDisplay = {
+  author: 'Cheikh Ahmadou Bamba',
+  duration: '10:00',
+  category: 'Panégyrique',
+  recordingLabel: 'Version intégrale',
+};
+
+const taissirRecording: AudioTrack = {
+  ...khassidaRecording,
+  id: 'khassida-rec-1',
+  library: 'taissir',
+  audioUrl: 'https://example.com/taissir-1.mp3',
+  titre: 'Tafsir de la sourate Al-Fatiha',
+  interprete: 'Fatou Sow',
 };
 
 interface QuarantinePayload {
@@ -918,6 +948,216 @@ describe('FavorisService', () => {
       expect(injected).toBe(true);
       expect(readCollection()).toEqual(collectionOf(precheB, precheA));
       expect(service.getFavoris()).toEqual([precheB, precheA]);
+    });
+  });
+
+  describe('API générique (khassidas / taissir)', () => {
+    it('should add and remove a Khassida favorite with its display', () => {
+      const service = new FavorisService();
+      const key = audioTrackKey(khassidaRecording);
+
+      service.toggleTrack(khassidaRecording, khassidaDisplay);
+
+      expect(service.isTrackFavorite(khassidaRecording)).toBe(true);
+      expect(service.favoriteKeys().has(key)).toBe(true);
+      expect(service.getFavoris()).toEqual([]);
+      expect(readCollection()).toEqual({
+        version: 2,
+        items: [{ track: khassidaRecording, display: khassidaDisplay }],
+      });
+      expect(service.listFavoriteTracks('khassidas')).toEqual([
+        { track: khassidaRecording, display: khassidaDisplay },
+      ]);
+
+      service.toggleTrack(khassidaRecording, khassidaDisplay);
+
+      expect(service.isTrackFavorite(khassidaRecording)).toBe(false);
+      expect(service.favoriteKeys().has(key)).toBe(false);
+      expect(readCollection()).toEqual({ version: 2, items: [] });
+      expect(service.listFavoriteTracks('khassidas')).toEqual([]);
+    });
+
+    it('should add and remove a Taissir favorite', () => {
+      const service = new FavorisService();
+      const key = audioTrackKey(taissirRecording);
+
+      service.toggleTrack(taissirRecording);
+
+      expect(service.isTrackFavorite(taissirRecording)).toBe(true);
+      expect(service.favoriteKeys().has(key)).toBe(true);
+      expect(readCollection()).toEqual({
+        version: 2,
+        items: [{ track: taissirRecording }],
+      });
+
+      service.toggleTrack(taissirRecording);
+
+      expect(service.isTrackFavorite(taissirRecording)).toBe(false);
+      expect(service.favoriteKeys().has(key)).toBe(false);
+    });
+
+    it('should preserve Preche favorites when toggling library tracks', () => {
+      const service = new FavorisService();
+
+      service.toggleFavoris(precheA);
+      service.toggleTrack(khassidaRecording, khassidaDisplay);
+
+      expect(service.getFavoris()).toEqual([precheA]);
+      expect(service.listFavoriteTracks()).toHaveLength(2);
+      expect(service.listFavoriteTracks('preches')).toEqual([toStoredTrackFromPreche(precheA)]);
+      expect(service.listFavoriteTracks('khassidas')).toEqual([
+        { track: khassidaRecording, display: khassidaDisplay },
+      ]);
+      expect(service.favoriteKeys()).toEqual(
+        new Set([
+          audioTrackKey(toStoredTrackFromPreche(precheA).track),
+          audioTrackKey(khassidaRecording),
+        ]),
+      );
+
+      service.toggleFavoris(precheA);
+
+      expect(service.isTrackFavorite(khassidaRecording)).toBe(true);
+      expect(readCollection()).toEqual({
+        version: 2,
+        items: [{ track: khassidaRecording, display: khassidaDisplay }],
+      });
+    });
+
+    it('should never confuse two libraries sharing the same id', () => {
+      const service = new FavorisService();
+      const khassidaKey = audioTrackKey(khassidaRecording);
+      const taissirKey = audioTrackKey(taissirRecording);
+
+      expect(khassidaKey).not.toBe(taissirKey);
+
+      service.toggleTrack(khassidaRecording, khassidaDisplay);
+
+      expect(service.isTrackFavorite(khassidaRecording)).toBe(true);
+      expect(service.isTrackFavorite(taissirRecording)).toBe(false);
+
+      service.toggleTrack(taissirRecording);
+
+      expect(service.isTrackFavorite(khassidaRecording)).toBe(true);
+      expect(service.isTrackFavorite(taissirRecording)).toBe(true);
+      expect(service.listFavoriteTracks('khassidas')).toHaveLength(1);
+      expect(service.listFavoriteTracks('taissir')).toHaveLength(1);
+
+      service.toggleTrack(khassidaRecording, khassidaDisplay);
+
+      expect(service.isTrackFavorite(khassidaRecording)).toBe(false);
+      expect(service.isTrackFavorite(taissirRecording)).toBe(true);
+      expect(readCollection()).toEqual({
+        version: 2,
+        items: [{ track: taissirRecording }],
+      });
+    });
+
+    it('should initialize favoriteKeys from the persisted collection', () => {
+      localStorage.setItem(
+        KEY,
+        JSON.stringify({
+          version: 2,
+          items: [
+            toStoredTrackFromPreche(precheA),
+            { track: khassidaRecording, display: khassidaDisplay },
+          ],
+        }),
+      );
+
+      const service = new FavorisService();
+
+      expect(
+        service.favoriteKeys().has(audioTrackKey(toStoredTrackFromPreche(precheA).track)),
+      ).toBe(true);
+      expect(service.favoriteKeys().has(audioTrackKey(khassidaRecording))).toBe(true);
+      expect(service.favoriteKeys().size).toBe(2);
+    });
+
+    it('should update favoriteKeys after an external synchronization', () => {
+      const service = new FavorisService();
+      expect(service.favoriteKeys().size).toBe(0);
+
+      localStorage.setItem(
+        KEY,
+        JSON.stringify({
+          version: 2,
+          items: [toStoredTrackFromPreche(precheA), { track: khassidaRecording }],
+        }),
+      );
+
+      expect(service.syncFromExternalStorage()).toBe(true);
+      expect(
+        service.favoriteKeys().has(audioTrackKey(toStoredTrackFromPreche(precheA).track)),
+      ).toBe(true);
+      expect(service.favoriteKeys().has(audioTrackKey(khassidaRecording))).toBe(true);
+
+      localStorage.setItem(KEY, JSON.stringify({ version: 2, items: [] }));
+
+      expect(service.syncFromExternalStorage()).toBe(true);
+      expect(service.favoriteKeys().size).toBe(0);
+    });
+
+    it('should return defensive copies from listFavoriteTracks', () => {
+      const service = new FavorisService();
+      service.toggleTrack(khassidaRecording, khassidaDisplay);
+
+      const [listed] = service.listFavoriteTracks('khassidas');
+      if (listed === undefined) throw new Error('Favori Khassida introuvable');
+
+      listed.track.titre = 'Titre modifié';
+      if (listed.display !== undefined) listed.display.author = 'Auteur modifié';
+
+      const [fresh] = service.listFavoriteTracks('khassidas');
+      expect(fresh?.track.titre).toBe(khassidaRecording.titre);
+      expect(fresh?.display?.author).toBe(khassidaDisplay.author);
+    });
+
+    it('should keep favoriteKeys empty and refuse writes in read-only mode', () => {
+      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+        throw new Error('access denied');
+      });
+
+      const service = new FavorisService();
+
+      expect(service.isReadOnly).toBe(true);
+      expect(service.favoriteKeys().size).toBe(0);
+      expect(() => service.toggleTrack(khassidaRecording, khassidaDisplay)).toThrow(
+        StoredTrackStorageError,
+      );
+      expect(service.favoriteKeys().size).toBe(0);
+    });
+
+    it('should retry and merge a concurrent external write for a generic track', () => {
+      const service = new FavorisService();
+      const originalSetItem = Storage.prototype.setItem;
+      let injected = false;
+
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
+        this: Storage,
+        key: string,
+        value: string,
+      ) {
+        originalSetItem.call(this, key, value);
+
+        if (key === KEY && !injected) {
+          injected = true;
+          originalSetItem.call(this, KEY, JSON.stringify(collectionOf(precheB)));
+        }
+      });
+
+      service.toggleTrack(khassidaRecording, khassidaDisplay);
+
+      expect(injected).toBe(true);
+      expect(readCollection()).toEqual({
+        version: 2,
+        items: [
+          toStoredTrackFromPreche(precheB),
+          { track: khassidaRecording, display: khassidaDisplay },
+        ],
+      });
+      expect(service.isTrackFavorite(khassidaRecording)).toBe(true);
+      expect(service.isFavoris(precheB)).toBe(true);
     });
   });
 });

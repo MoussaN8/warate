@@ -1,8 +1,10 @@
 import { NgClass } from '@angular/common';
 import { ChangeDetectorRef, Component, inject, OnDestroy, OnInit, isDevMode } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 
+import { LibraryPlayer } from '../audio/library-player';
 import { BottomNavComponent } from '../components/bottom-nav/bottom-nav';
 import { Navbar } from '../navbar/navbar';
 import { readLibraryFromRoute } from '../library/library-route';
@@ -11,7 +13,8 @@ import {
   LibraryWorkTrack,
   RejectedLibraryRecording,
 } from '../services/library-catalog.service';
-import { WorkLibrary } from '../model/audio-track.model';
+import { AudioService } from '../services/audio';
+import { audioTrackKey, WorkLibrary } from '../model/audio-track.model';
 import { Work } from '../model/work.model';
 
 /**
@@ -38,12 +41,23 @@ export type LibraryWorkStatus = 'loading' | 'found' | 'not-found' | 'error';
 export class LibraryWorkDetail implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly catalog = inject(LibraryCatalogService);
+  private readonly audio = inject(AudioService);
+  private readonly player = inject(LibraryPlayer);
 
   /**
    * L'application fonctionne sans zone : sans notification explicite, un état
    * mis à jour après un `await` ne déclencherait aucune détection de changement.
    */
   private readonly cdr = inject(ChangeDetectorRef);
+
+  /**
+   * Piste courante et état de lecture exposés en signaux.
+   *
+   * Les signaux garantissent un rendu fiable en mode zoneless : le modèle du
+   * mini-player change sans passer par une zone Angular.
+   */
+  private readonly currentTrack = toSignal(this.audio.currentTrack$);
+  private readonly isPlaying = toSignal(this.audio.isPlaying$, { initialValue: false });
 
   /** Bibliothèque configurée par la route. */
   readonly library: WorkLibrary = this.resolveLibrary();
@@ -118,6 +132,33 @@ export class LibraryWorkDetail implements OnInit, OnDestroy {
   /** Relance le chargement de l’œuvre courante après une erreur explicite. */
   retryLoad(): void {
     void this.load(this.workId);
+  }
+
+  /**
+   * Lance la récitation sélectionnée.
+   *
+   * `LibraryWorkTrack` étend `LibraryTrackProjection` : la projection complète
+   * (piste + informations d'affichage) est transmise telle quelle au lecteur.
+   */
+  play(entry: LibraryWorkTrack): void {
+    this.player.play(entry);
+  }
+
+  /**
+   * Indique si la récitation est la piste courante, quelle que soit la lecture.
+   *
+   * La comparaison utilise `audioTrackKey()` (`library:id`) : deux récitations
+   * d'une même œuvre, ou deux bibliothèques partageant un identifiant, ne sont
+   * jamais confondues.
+   */
+  isCurrentPlaying(entry: LibraryWorkTrack): boolean {
+    const current = this.currentTrack();
+    return current != null && audioTrackKey(current) === audioTrackKey(entry.track);
+  }
+
+  /** Indique si la récitation est la piste courante et réellement en lecture. */
+  isPlayingEntry(entry: LibraryWorkTrack): boolean {
+    return this.isPlaying() && this.isCurrentPlaying(entry);
   }
 
   /** Journal de développement uniquement : les rejets restent invisibles à l'utilisateur. */

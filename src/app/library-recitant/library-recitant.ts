@@ -1,15 +1,18 @@
 import { NgClass } from '@angular/common';
 import { ChangeDetectorRef, Component, inject, OnDestroy, OnInit } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 
+import { LibraryPlayer } from '../audio/library-player';
 import { BottomNavComponent } from '../components/bottom-nav/bottom-nav';
 import { Navbar } from '../navbar/navbar';
 import { readLibraryFromRoute } from '../library/library-route';
 import { LibraryCatalogService } from '../services/library-catalog.service';
 import { LibraryWorkTrack } from '../services/library-catalog.service';
 import { Recitant } from '../model/recitant.model';
-import { WorkLibrary } from '../model/audio-track.model';
+import { AudioService } from '../services/audio';
+import { audioTrackKey, WorkLibrary } from '../model/audio-track.model';
 
 /**
  * État de consultation d'un récitant dans une bibliothèque.
@@ -34,8 +37,17 @@ export type LibraryRecitantStatus = 'loading' | 'found' | 'not-found' | 'error';
 export class LibraryRecitant implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly catalog = inject(LibraryCatalogService);
+  private readonly audio = inject(AudioService);
+  private readonly player = inject(LibraryPlayer);
 
   private readonly cdr = inject(ChangeDetectorRef);
+
+  /**
+   * Piste courante et état de lecture exposés en signaux, pour un rendu fiable
+   * en mode zoneless (le lecteur ne déclenche aucune zone Angular).
+   */
+  private readonly currentTrack = toSignal(this.audio.currentTrack$);
+  private readonly isPlaying = toSignal(this.audio.isPlaying$, { initialValue: false });
 
   readonly library: WorkLibrary = this.resolveLibrary();
 
@@ -110,6 +122,32 @@ export class LibraryRecitant implements OnInit, OnDestroy {
   /** Relance le chargement du récitant courant après une erreur explicite. */
   retryLoad(): void {
     void this.load(this.recitantId);
+  }
+
+  /**
+   * Lance la récitation sélectionnée.
+   *
+   * `LibraryWorkTrack` étend `LibraryTrackProjection` : la projection complète
+   * (piste + informations d'affichage) est transmise telle quelle au lecteur.
+   */
+  play(entry: LibraryWorkTrack): void {
+    this.player.play(entry);
+  }
+
+  /**
+   * Indique si la récitation est la piste courante, quelle que soit la lecture.
+   *
+   * La clé composite `library:id` empêche toute confusion entre deux
+   * récitations ou entre deux bibliothèques partageant un identifiant.
+   */
+  isCurrentPlaying(entry: LibraryWorkTrack): boolean {
+    const current = this.currentTrack();
+    return current != null && audioTrackKey(current) === audioTrackKey(entry.track);
+  }
+
+  /** Indique si la récitation est la piste courante et réellement en lecture. */
+  isPlayingEntry(entry: LibraryWorkTrack): boolean {
+    return this.isPlaying() && this.isCurrentPlaying(entry);
   }
 
   private resolveLibrary(): WorkLibrary {

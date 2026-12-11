@@ -24,6 +24,7 @@ const track = toAudioTrack(preche);
 
 function createFavorisMock() {
   return {
+    favoriteKeys: signal<ReadonlySet<string>>(new Set<string>()),
     isFavoris: vi.fn((_preche: Preche): boolean => true),
     toggleFavoris: vi.fn((_preche: Preche): void => undefined),
   };
@@ -91,6 +92,29 @@ describe('PrecheTrackActions', () => {
 
       expect(favoris.toggleFavoris).toHaveBeenCalledTimes(1);
       expect(favoris.toggleFavoris.mock.calls[0]?.[0]).toBe(preche);
+    });
+
+    it('should expose a reactive favorite signal derived from the favorite keys', () => {
+      const favorite = actions.isFavoriteSignal(track);
+
+      expect(favorite()).toBe(false);
+
+      favoris.favoriteKeys.set(new Set([audioTrackKey(track)]));
+
+      expect(favorite()).toBe(true);
+
+      favoris.favoriteKeys.set(new Set());
+
+      expect(favorite()).toBe(false);
+    });
+
+    it('should key the favorite signal by library:id', () => {
+      const khassida: AudioTrack = { ...track, library: 'khassidas' };
+      const favorite = actions.isFavoriteSignal(khassida);
+
+      favoris.favoriteKeys.set(new Set([audioTrackKey(track)]));
+
+      expect(favorite()).toBe(false);
     });
 
     it('should delegate isDownloaded with the original Preche object', () => {
@@ -186,6 +210,12 @@ describe('PrecheTrackActions', () => {
     it('should return false for isDownloaded without calling the service', () => {
       expect(actions.isDownloaded(track)).toBe(false);
       expect(downloads.isDownloaded).not.toHaveBeenCalled();
+    });
+
+    it('should return false for the favorite signal even if the key is stored', () => {
+      favoris.favoriteKeys.set(new Set([audioTrackKey(track)]));
+
+      expect(actions.isFavoriteSignal(track)()).toBe(false);
     });
 
     it('should not write favorites and should warn', () => {

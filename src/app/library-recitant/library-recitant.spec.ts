@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, ParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 
+import { LibraryTrackCatalog } from '../audio/library-track-catalog';
 import {
   KHASSIDA_RECORDINGS,
   KHASSIDA_WORK_MATIN_ID,
@@ -17,8 +18,31 @@ import {
 import { LibraryDataSource } from '../library/library-data-source';
 import { LIBRARY_DATA_SOURCE } from '../library/library-data-source.token';
 import { AudioRecording } from '../model/audio-recording.model';
-import { WorkLibrary } from '../model/audio-track.model';
+import { AudioTrack, WorkLibrary, audioTrackKey } from '../model/audio-track.model';
+import { LibraryWorkTrack } from '../services/library-catalog.service';
+import { AudioService } from '../services/audio';
 import { LibraryRecitant } from './library-recitant';
+
+/**
+ * Faux lecteur : mêmes flux publics qu'`AudioService`, sans élément audio.
+ *
+ * `playTrack` reproduit la bascule lecture/pause de même piste, afin de tester
+ * l'état affiché par la page sans dépendre du navigateur.
+ */
+class FakeAudioService {
+  readonly currentTrack$ = new BehaviorSubject<AudioTrack | null>(null);
+  readonly isPlaying$ = new BehaviorSubject<boolean>(false);
+
+  playTrack = vi.fn((track: AudioTrack): void => {
+    const current = this.currentTrack$.value;
+    if (current !== null && audioTrackKey(current) === audioTrackKey(track)) {
+      this.isPlaying$.next(!this.isPlaying$.value);
+      return;
+    }
+    this.currentTrack$.next(track);
+    this.isPlaying$.next(true);
+  });
+}
 
 function worksOf(library: WorkLibrary) {
   return library === 'khassidas' ? KHASSIDA_WORKS : TAISSIR_WORKS;
@@ -90,11 +114,21 @@ function textOf(fixture: ComponentFixture<LibraryRecitant>): string {
   return (fixture.nativeElement as HTMLElement).textContent ?? '';
 }
 
+function playButtons(fixture: ComponentFixture<LibraryRecitant>): HTMLButtonElement[] {
+  const compiled = fixture.nativeElement as HTMLElement;
+  return Array.from(
+    compiled.querySelectorAll<HTMLButtonElement>('[data-testid="recitation-play"]'),
+  );
+}
+
 describe('LibraryRecitant', () => {
+  let audio: FakeAudioService;
+
   beforeEach(async () => {
+    audio = new FakeAudioService();
     await TestBed.configureTestingModule({
       imports: [LibraryRecitant],
-      providers: [provideRouter([])],
+      providers: [provideRouter([]), { provide: AudioService, useValue: audio }],
     }).compileComponents();
   });
 
@@ -364,5 +398,198 @@ describe('LibraryRecitant', () => {
       expect(card.getAttribute('aria-label')).toContain('Voir l’œuvre');
       expect(card.getAttribute('aria-label')).toContain('Ahmadou Ndiaye');
     }
+  });
+
+  it('should play a Khassida recitation and transmit the AudioTrack', async () => {
+    const page = await createPage('khassidas', undefined, RECITANT_AHMADOU_ID);
+    const fixture = page.fixture;
+    await settle(fixture);
+
+    const component = fixture.componentInstance;
+    const expected = component.tracks[0];
+    if (expected === undefined) throw new Error('Récitation Khassida introuvable');
+
+    const buttons = playButtons(fixture);
+    expect(buttons).toHaveLength(2);
+
+    buttons[0].click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(audio.playTrack).toHaveBeenCalledTimes(1);
+    expect(audio.playTrack).toHaveBeenCalledWith(expected.track);
+    expect(expected.track.library).toBe('khassidas');
+  });
+
+  it('should play a Taissir recitation through the same path', async () => {
+    const page = await createPage('taissir', undefined, RECITANT_FATOU_ID);
+    const fixture = page.fixture;
+    await settle(fixture);
+
+    const component = fixture.componentInstance;
+    const expected = component.tracks[0];
+    if (expected === undefined) throw new Error('Récitation Taissir introuvable');
+
+    const buttons = playButtons(fixture);
+    expect(buttons.length).toBe(component.tracks.length);
+    expect(buttons.length).toBeGreaterThan(0);
+
+    buttons[0].click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(audio.playTrack).toHaveBeenCalledWith(expected.track);
+    expect(expected.track.library).toBe('taissir');
+  });
+
+  it('should remember the played projection for future audio actions', async () => {
+    const page = await createPage('khassidas', undefined, RECITANT_AHMADOU_ID);
+    const fixture = page.fixture;
+    await settle(fixture);
+
+    const component = fixture.componentInstance;
+    const expected = component.tracks[0];
+    if (expected === undefined) throw new Error('Récitation Khassida introuvable');
+
+    playButtons(fixture)[0].click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const catalog = TestBed.inject(LibraryTrackCatalog);
+    const stored = catalog.get(expected.track);
+
+    expect(stored).toBe(expected);
+    expect(stored?.display.author).toBe(expected.display.author);
+    expect(stored?.display.recordingLabel).toBeDefined();
+  });
+
+  it('should expose and switch the playing state across recitations', async () => {
+    const page = await createPage('khassidas', undefined, RECITANT_AHMADOU_ID);
+    const fixture = page.fixture;
+    await settle(fixture);
+
+    const buttons = playButtons(fixture);
+    expect(buttons).toHaveLength(2);
+
+    buttons[0].click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(buttons[0].getAttribute('aria-pressed')).toBe('true');
+    expect(buttons[0].querySelector('i')?.className).toContain('pi-pause');
+    expect(buttons[1].getAttribute('aria-pressed')).toBe('false');
+
+    buttons[1].click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(audio.playTrack).toHaveBeenCalledTimes(2);
+    expect(buttons[0].getAttribute('aria-pressed')).toBe('false');
+    expect(buttons[1].getAttribute('aria-pressed')).toBe('true');
+    expect(buttons[1].querySelector('i')?.className).toContain('pi-pause');
+  });
+
+  it('should pause the current recitation when its own play button is pressed again', async () => {
+    const page = await createPage('khassidas', undefined, RECITANT_AHMADOU_ID);
+    const fixture = page.fixture;
+    await settle(fixture);
+
+    const buttons = playButtons(fixture);
+
+    buttons[0].click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(buttons[0].getAttribute('aria-pressed')).toBe('true');
+
+    buttons[0].click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(audio.isPlaying$.value).toBe(false);
+    expect(buttons[0].getAttribute('aria-pressed')).toBe('false');
+    expect(buttons[0].querySelector('i')?.className).toContain('pi-play');
+  });
+
+  it('should never confuse identical ids across libraries', async () => {
+    const page = await createPage('khassidas', undefined, RECITANT_AHMADOU_ID);
+    const fixture = page.fixture;
+    await settle(fixture);
+
+    const component = fixture.componentInstance;
+    const khassida = component.tracks[0];
+    if (khassida === undefined) throw new Error('Récitation Khassida introuvable');
+
+    audio.currentTrack$.next(khassida.track);
+    audio.isPlaying$.next(true);
+
+    const sameIdOtherLibrary = {
+      ...khassida,
+      track: { ...khassida.track, library: 'taissir' as const },
+    } satisfies LibraryWorkTrack;
+
+    expect(component.isCurrentPlaying(khassida)).toBe(true);
+    expect(component.isPlayingEntry(khassida)).toBe(true);
+    expect(component.isCurrentPlaying(sameIdOtherLibrary)).toBe(false);
+    expect(component.isPlayingEntry(sameIdOtherLibrary)).toBe(false);
+  });
+
+  it('should keep the play action outside the navigation link and keyboard reachable', async () => {
+    const page = await createPage('khassidas', undefined, RECITANT_AHMADOU_ID);
+    const fixture = page.fixture;
+    await settle(fixture);
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    const cards = Array.from(
+      compiled.querySelectorAll<HTMLAnchorElement>('[data-testid="recitation-card"]'),
+    );
+    const buttons = playButtons(fixture);
+
+    expect(cards).toHaveLength(2);
+    expect(buttons).toHaveLength(2);
+
+    for (const card of cards) {
+      expect(card.tagName).toBe('A');
+      expect(card.getAttribute('href')).toMatch(/^\/khassidas\/oeuvre\//);
+      expect(card.querySelector('[data-testid="recitation-play"]')).toBeNull();
+    }
+
+    for (const button of buttons) {
+      expect(button.tagName).toBe('BUTTON');
+      expect(button.getAttribute('type')).toBe('button');
+      expect(button.getAttribute('aria-label')).toMatch(/^Lire /);
+      expect(button.closest('a')).toBeNull();
+      expect(button.tabIndex).not.toBe(-1);
+    }
+  });
+
+  it('should not render any play button when the recitant has no recitation', async () => {
+    const source = fixtureSource({ getRecordingsByRecitant: async () => [] });
+    const page = await createPage('khassidas', source, RECITANT_AHMADOU_ID);
+    const fixture = page.fixture;
+    await settle(fixture);
+
+    expect(fixture.componentInstance.status).toBe('found');
+    expect(playButtons(fixture)).toHaveLength(0);
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="recitant-recordings-empty"]'),
+    ).not.toBeNull();
+  });
+
+  it('should not render any play button while loading or after an error', async () => {
+    const source = fixtureSource({
+      getRecordingsByRecitant: async () => {
+        throw new Error('lecture impossible');
+      },
+    });
+    const page = await createPage('khassidas', source, RECITANT_AHMADOU_ID);
+    const fixture = page.fixture;
+
+    fixture.detectChanges();
+    expect(playButtons(fixture)).toHaveLength(0);
+
+    await settle(fixture);
+
+    expect(fixture.componentInstance.status).toBe('error');
+    expect(playButtons(fixture)).toHaveLength(0);
   });
 });

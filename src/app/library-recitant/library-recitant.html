@@ -144,72 +144,92 @@
       } @else {
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           @for (entry of tracks; track entry.track.id) {
-            <a
-              [routerLink]="['/', library, 'oeuvre', entry.track.workId]"
-              class="flex items-center gap-3.5 rounded-2xl border border-slate-800/80 bg-slate-900/60 p-3.5 transition hover:border-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
-              data-testid="recitation-card"
-              [attr.aria-label]="
-                'Voir l’œuvre ' + entry.track.titre + ' interprétée par ' + entry.recitant.nom
-              "
-            >
-              <div
-                class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-700/60 bg-slate-800"
-                data-testid="recitation-recitant"
+            <div class="relative">
+              <a
+                [routerLink]="['/', library, 'oeuvre', entry.track.workId]"
+                class="flex items-center gap-3.5 rounded-2xl border border-slate-800/80 bg-slate-900/60 p-3.5 pr-16 transition hover:border-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+                [ngClass]="isCurrentPlaying(entry) ? 'border-emerald-500/60 bg-emerald-500/5' : ''"
+                data-testid="recitation-card"
+                [attr.aria-label]="
+                  'Voir l’œuvre ' + entry.track.titre + ' interprétée par ' + entry.recitant.nom
+                "
               >
-                @if (entry.recitant.imageUrl) {
-                  <img
-                    [src]="entry.recitant.imageUrl"
-                    [alt]="entry.recitant.nom"
-                    class="h-full w-full object-cover"
-                    loading="lazy"
-                  />
-                } @else {
-                  <i
-                    class="pi text-lg text-slate-500"
-                    [ngClass]="entry.recitant.type === 'group' ? 'pi-users' : 'pi-user'"
-                  ></i>
-                }
-              </div>
-
-              <div class="min-w-0 flex-1">
-                @if (entry.display.recordingLabel) {
-                  <p
-                    class="truncate text-xs font-semibold text-white"
-                    data-testid="recitation-label"
-                  >
-                    {{ entry.display.recordingLabel }}
-                  </p>
-                }
-
-                <p
-                  class="mt-0.5 truncate text-[11px] text-slate-400"
-                  data-testid="recitation-recitant-name"
+                <div
+                  class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-700/60 bg-slate-800"
+                  data-testid="recitation-recitant"
                 >
-                  {{ entry.recitant.nom }} — {{ entry.track.titre }}
-                </p>
-
-                <div class="mt-2 flex flex-wrap items-center gap-2">
-                  @if (entry.display.duration) {
-                    <span
-                      class="inline-flex items-center gap-1 rounded-full border border-slate-800 bg-slate-900 px-2 py-0.5 text-[9px] font-semibold text-slate-400"
-                    >
-                      <i class="pi pi-clock text-[8px]"></i>
-                      {{ entry.display.duration }}
-                    </span>
-                  }
-                  @if (entry.display.author) {
-                    <span
-                      class="inline-flex items-center gap-1 rounded-full border border-slate-800 bg-slate-900 px-2 py-0.5 text-[9px] font-semibold text-slate-400"
-                    >
-                      <i class="pi pi-pen-to-square text-[8px]"></i>
-                      {{ entry.display.author }}
-                    </span>
+                  @if (entry.recitant.imageUrl) {
+                    <img
+                      [src]="entry.recitant.imageUrl"
+                      [alt]="entry.recitant.nom"
+                      class="h-full w-full object-cover"
+                      loading="lazy"
+                    />
+                  } @else {
+                    <i
+                      class="pi text-lg text-slate-500"
+                      [ngClass]="entry.recitant.type === 'group' ? 'pi-users' : 'pi-user'"
+                    ></i>
                   }
                 </div>
-              </div>
 
-              <i class="pi pi-chevron-right text-slate-600" aria-hidden="true"></i>
-            </a>
+                <div class="min-w-0 flex-1">
+                  @if (entry.display.recordingLabel) {
+                    <p
+                      class="truncate text-xs font-semibold text-white"
+                      data-testid="recitation-label"
+                    >
+                      {{ entry.display.recordingLabel }}
+                    </p>
+                  }
+
+                  <p
+                    class="mt-0.5 truncate text-[11px] text-slate-400"
+                    data-testid="recitation-recitant-name"
+                  >
+                    {{ entry.recitant.nom }} — {{ entry.track.titre }}
+                  </p>
+
+                  <div class="mt-2 flex flex-wrap items-center gap-2">
+                    @if (entry.display.duration) {
+                      <span
+                        class="inline-flex items-center gap-1 rounded-full border border-slate-800 bg-slate-900 px-2 py-0.5 text-[9px] font-semibold text-slate-400"
+                      >
+                        <i class="pi pi-clock text-[8px]"></i>
+                        {{ entry.display.duration }}
+                      </span>
+                    }
+                    @if (entry.display.author) {
+                      <span
+                        class="inline-flex items-center gap-1 rounded-full border border-slate-800 bg-slate-900 px-2 py-0.5 text-[9px] font-semibold text-slate-400"
+                      >
+                        <i class="pi pi-pen-to-square text-[8px]"></i>
+                        {{ entry.display.author }}
+                      </span>
+                    }
+                  </div>
+                </div>
+              </a>
+
+              <button
+                type="button"
+                class="absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-slate-700 bg-slate-800 text-slate-200 transition hover:border-emerald-500/60 hover:bg-emerald-500 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+                data-testid="recitation-play"
+                (click)="play(entry)"
+                [attr.aria-label]="
+                  (isPlayingEntry(entry) ? 'Mettre en pause ' : 'Lire ') +
+                  entry.track.titre +
+                  ' par ' +
+                  entry.recitant.nom
+                "
+                [attr.aria-pressed]="isPlayingEntry(entry)"
+              >
+                <i
+                  class="pi text-sm"
+                  [ngClass]="isPlayingEntry(entry) ? 'pi-pause' : 'pi-play'"
+                ></i>
+              </button>
+            </div>
           }
         </div>
       }

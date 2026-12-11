@@ -2,12 +2,13 @@ import { inject, Injectable } from '@angular/core';
 import { collectionData, Firestore } from '@angular/fire/firestore';
 import { Observable } from 'rxjs';
 import { Preche } from '../model/preche.model';
+import { PrecheSource } from './preche-source';
 import { collection } from 'firebase/firestore';
 
 @Injectable({
   providedIn: 'root',
 })
-export class PrecheService {
+export class PrecheService implements PrecheSource {
   // j'injecte fireStore pour pouvoir communiquer avec la BD
   private firestore =inject(Firestore)
 

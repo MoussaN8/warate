@@ -2,6 +2,8 @@ import { ApplicationConfig, isDevMode, provideBrowserGlobalErrorListeners } from
 import { provideRouter } from '@angular/router';
 import { providePrimeNG } from 'primeng/config';
 import { routes } from './app.routes';
+import { PrecheService } from './services/preche';
+import { PRECHE_SOURCE } from './services/preche-source';
 import { environment } from '../environments/environment';
 import { provideFirebaseApp, initializeApp, getApp } from '@angular/fire/app';
 import { 
@@ -16,6 +18,7 @@ import { provideServiceWorker } from '@angular/service-worker';
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
+    { provide: PRECHE_SOURCE, useExisting: PrecheService },
     provideRouter(routes),
     providePrimeNG({
       theme: {

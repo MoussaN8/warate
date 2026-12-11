@@ -8,7 +8,7 @@ import { PrechePlayer } from '../audio/preche-player';
 import { AudioTrack } from '../model/audio-track.model';
 import { Preche } from '../model/preche.model';
 import { AUDIO_ELEMENT, AudioService } from '../services/audio';
-import { PrecheService } from '../services/preche';
+import { PRECHE_SOURCE } from '../services/preche-source';
 import { Home } from './home';
 
 /**
@@ -73,7 +73,7 @@ describe('Home', () => {
         { provide: AUDIO_ELEMENT, useValue: createAudioElement() },
         { provide: AudioOfflineSources, useValue: { for: () => null } },
         {
-          provide: PrecheService,
+          provide: PRECHE_SOURCE,
           useValue: { getPreches: () => of(preches) },
         },
       ],
@@ -107,6 +107,22 @@ describe('Home', () => {
     component.applyFilter();
 
     expect(component.filteredPreches).toEqual([preches[0]]);
+  });
+
+  it('should filter immediately when the search value changes', () => {
+    component.onSearchQueryChange('matin');
+
+    expect(component.searchActive).toBe(true);
+    expect(component.filteredPreches).toEqual([preches[0]]);
+  });
+
+  it('should ignore an incomplete preche while searching', () => {
+    component.allPreches = [
+      { ...preches[0], id: 'incomplete', titre: undefined as unknown as string },
+    ];
+    component.onSearchQueryChange('matin');
+
+    expect(component.filteredPreches).toEqual([]);
   });
 
   it('should filter preches by oustaz', () => {
@@ -203,7 +219,7 @@ describe('Home', () => {
         { provide: AUDIO_ELEMENT, useValue: createAudioElement() },
         { provide: AudioOfflineSources, useValue: { for: () => null } },
         {
-          provide: PrecheService,
+          provide: PRECHE_SOURCE,
           useValue: { getPreches: () => throwError(() => new Error('network')) },
         },
       ],
@@ -232,7 +248,7 @@ describe('Home', () => {
         provideRouter([]),
         { provide: AUDIO_ELEMENT, useValue: createAudioElement() },
         { provide: AudioOfflineSources, useValue: { for: () => null } },
-        { provide: PrecheService, useValue: { getPreches: () => source } },
+        { provide: PRECHE_SOURCE, useValue: { getPreches: () => source } },
       ],
     }).compileComponents();
 
@@ -266,6 +282,66 @@ describe('Home', () => {
     expect(retryCompiled.textContent).not.toContain('Impossible de charger les prêches');
   });
 
+  it('should filter the whole page by library', () => {
+    component.selectLibraryFilter('khassidas');
+
+    expect(component.showPrechesSection).toBe(false);
+    expect(component.quickCards.every((card) => card.library === 'khassidas')).toBe(true);
+
+    component.selectLibraryFilter('preches');
+
+    expect(component.showPrechesSection).toBe(true);
+    expect(component.quickCards.every((card) => card.library === 'preches')).toBe(true);
+  });
+
+  it('should cap the preche preview and expand it on demand', () => {
+    component.allPreches = Array.from({ length: 8 }, (_, index) => ({
+      ...preches[0],
+      id: `preche-${index}`,
+      titre: `Prêche ${index}`,
+    }));
+    component.applyFilter();
+
+    expect(component.visiblePreches).toHaveLength(6);
+    expect(component.hasMorePreches).toBe(true);
+
+    component.togglePreches();
+
+    expect(component.visiblePreches).toHaveLength(8);
+    expect(component.hasMorePreches).toBe(true);
+  });
+
+  it('should show every matching preche while searching', () => {
+    component.allPreches = Array.from({ length: 8 }, (_, index) => ({
+      ...preches[0],
+      id: `preche-${index}`,
+      titre: `Leçon ${index}`,
+    }));
+
+    component.searchQuery = 'leçon';
+    component.applyFilter();
+
+    expect(component.searchActive).toBe(true);
+    expect(component.visiblePreches).toHaveLength(8);
+    expect(component.hasMorePreches).toBe(false);
+  });
+
+  it('should link oustaz cards to their podcast page', () => {
+    component.selectLibraryFilter('preches');
+
+    const oustazCard = component.quickCards[0];
+
+    expect(oustazCard.route).toEqual(['/', 'preches', 'oustaz', 'Oustaz A']);
+  });
+
+  it('should expose a played preche in the real listening history', () => {
+    audioService.playTrack(toAudioTrack(preches[0]));
+    fixture.detectChanges();
+
+    expect(component.recentTitle).toBe('Écoutés récemment');
+    expect(component.recentCards.map((card) => card.title)).toContain(preches[0].titre);
+  });
+
   it('should keep the error state when a retry also fails', async () => {
     TestBed.resetTestingModule();
     let source: Subject<Preche[]> = new Subject<Preche[]>();
@@ -275,7 +351,7 @@ describe('Home', () => {
         provideRouter([]),
         { provide: AUDIO_ELEMENT, useValue: createAudioElement() },
         { provide: AudioOfflineSources, useValue: { for: () => null } },
-        { provide: PrecheService, useValue: { getPreches: () => source } },
+        { provide: PRECHE_SOURCE, useValue: { getPreches: () => source } },
       ],
     }).compileComponents();
 

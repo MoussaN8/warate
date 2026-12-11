@@ -3,7 +3,7 @@ import { of } from 'rxjs';
 
 import { Preche } from '../model/preche.model';
 import { PrechePlayer } from '../audio/preche-player';
-import { PrecheService } from '../services/preche';
+import { PRECHE_SOURCE } from '../services/preche-source';
 import { SearchComponent } from './search-component';
 
 const preches: Preche[] = [
@@ -38,7 +38,7 @@ describe('SearchComponent', () => {
       imports: [SearchComponent],
       providers: [
         {
-          provide: PrecheService,
+          provide: PRECHE_SOURCE,
           useValue: { getPreches: () => of(preches) },
         },
       ],
