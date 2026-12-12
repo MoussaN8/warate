@@ -1,4 +1,3 @@
-import { AudioRecording } from '../../model/audio-recording.model';
 import { Work } from '../../model/work.model';
 import {
   RECITANT_FATOU_ID,
@@ -23,12 +22,11 @@ export const TAISSIR_WORK_SANS_RECITATION_ID = 'taissir-work-sans-recitation';
 export const TAISSIR_AUTHOR_SY = 'Cheikh Abdoul Aziz Sy';
 export const TAISSIR_AUTHOR_NIASSE = 'Cheikh Ibrahima Niasse';
 
-export const TAISSIR_WORKS: readonly Work[] = [
+export const TAISSIR_WORKS = [
   {
     id: TAISSIR_WORK_FATIHA_ID,
     library: 'taissir',
     titre: 'Tafsir de la sourate Al-Fatiha',
-    auteur: TAISSIR_AUTHOR_SY,
     categorie: 'Tafsir',
     imageUrl: `${MEDIA_BASE}/images/tafsir-fatiha.jpg`,
   },
@@ -36,14 +34,12 @@ export const TAISSIR_WORKS: readonly Work[] = [
     id: TAISSIR_WORK_BAQARA_ID,
     library: 'taissir',
     titre: 'Commentaire de la sourate Al-Baqara',
-    auteur: TAISSIR_AUTHOR_SY,
     categorie: 'Tafsir',
   },
   {
     id: TAISSIR_WORK_JUZ_AMMA_ID,
     library: 'taissir',
     titre: "Récitation et explication du Juz'Amma",
-    auteur: TAISSIR_AUTHOR_NIASSE,
     categorie: 'Tafsir',
     imageUrl: `${MEDIA_BASE}/images/juz-amma.jpg`,
   },
@@ -51,12 +47,11 @@ export const TAISSIR_WORKS: readonly Work[] = [
     id: TAISSIR_WORK_SANS_RECITATION_ID,
     library: 'taissir',
     titre: 'Invocation en attente de récitation',
-    auteur: TAISSIR_AUTHOR_NIASSE,
     categorie: 'Invocation',
   },
 ];
 
-export const TAISSIR_RECORDINGS: readonly AudioRecording[] = [
+export const TAISSIR_RECORDINGS = [
   {
     id: 'taissir-rec-fatiha-1',
     library: 'taissir',

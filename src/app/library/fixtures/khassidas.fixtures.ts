@@ -1,4 +1,3 @@
-import { AudioRecording } from '../../model/audio-recording.model';
 import { Work } from '../../model/work.model';
 import {
   RECITANT_AHMADOU_ID,
@@ -25,12 +24,11 @@ export const KHASSIDA_WORK_SANS_RECITATION_ID = 'khassida-work-sans-recitation';
 export const KHASSIDA_AUTHOR_BAMBA = 'Cheikh Ahmadou Bamba';
 export const KHASSIDA_AUTHOR_MALICK_SY = 'El Hadji Malick Sy';
 
-export const KHASSIDA_WORKS: readonly Work[] = [
+export const KHASSIDA_WORKS = [
   {
     id: KHASSIDA_WORK_MATIN_ID,
     library: 'khassidas',
     titre: 'Le poème du matin',
-    auteur: KHASSIDA_AUTHOR_BAMBA,
     categorie: 'Panégyrique',
     imageUrl: `${MEDIA_BASE}/images/poeme-du-matin.jpg`,
   },
@@ -38,7 +36,6 @@ export const KHASSIDA_WORKS: readonly Work[] = [
     id: KHASSIDA_WORK_SOIR_ID,
     library: 'khassidas',
     titre: 'Les invocations du soir',
-    auteur: KHASSIDA_AUTHOR_BAMBA,
     categorie: 'Invocation',
     imageUrl: `${MEDIA_BASE}/images/invocations-du-soir.jpg`,
   },
@@ -46,14 +43,12 @@ export const KHASSIDA_WORKS: readonly Work[] = [
     id: KHASSIDA_WORK_FOI_ID,
     library: 'khassidas',
     titre: 'Le poème de la foi',
-    auteur: KHASSIDA_AUTHOR_MALICK_SY,
     categorie: 'Panégyrique',
   },
   {
     id: KHASSIDA_WORK_SAGESSE_ID,
     library: 'khassidas',
     titre: 'Souvenirs et sagesse',
-    auteur: KHASSIDA_AUTHOR_MALICK_SY,
     categorie: 'Sagesse',
     imageUrl: `${MEDIA_BASE}/images/souvenirs-et-sagesse.jpg`,
   },
@@ -61,12 +56,11 @@ export const KHASSIDA_WORKS: readonly Work[] = [
     id: KHASSIDA_WORK_SANS_RECITATION_ID,
     library: 'khassidas',
     titre: 'Chant en attente de récitation',
-    auteur: KHASSIDA_AUTHOR_MALICK_SY,
     categorie: 'Enseignement',
   },
 ];
 
-export const KHASSIDA_RECORDINGS: readonly AudioRecording[] = [
+export const KHASSIDA_RECORDINGS = [
   {
     id: 'khassida-rec-matin-studio',
     library: 'khassidas',

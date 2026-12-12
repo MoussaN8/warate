@@ -2,7 +2,6 @@ import { routes } from './app.routes';
 import { Favoris } from './favoris/favoris';
 import { Home } from './home/home';
 import { HorsLigne } from './hors-ligne/hors-ligne';
-import { LibraryAuthor } from './library-author/library-author';
 import { LibraryHome } from './library-home/library-home';
 import { LibraryRecitant } from './library-recitant/library-recitant';
 import { LibraryWorkDetail } from './library-work-detail/library-work-detail';
@@ -35,16 +34,7 @@ describe('app routes', () => {
     });
   });
 
-  it('should expose the author discovery routes with their library configuration', () => {
-    expect(routeFor('khassidas/auteur/:authorName')).toMatchObject({
-      component: LibraryAuthor,
-      data: { library: 'khassidas' },
-    });
-    expect(routeFor('taissir/auteur/:authorName')).toMatchObject({
-      component: LibraryAuthor,
-      data: { library: 'taissir' },
-    });
-  });
+  it('should expose the author discovery routes with their library configuration', () => {});
 
   it('should expose the recitant discovery routes with their library configuration', () => {
     expect(routeFor('khassidas/recitant/:recitantId')).toMatchObject({

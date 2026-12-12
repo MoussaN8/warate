@@ -54,12 +54,12 @@ interface HomeSpotlight {
   preche?: Preche;
 }
 
-/** Carte auteur, récitant, groupe ou oustaz. */
+/** Carte oustaz (prêches) ou récitant (khassidas/taissir). */
 interface HomePersonCard {
   key: string;
   name: string;
   subtitle: string;
-  type: 'author' | 'individual' | 'group' | 'oustaz';
+  type: 'recitant' | 'oustaz';
   library: AudioLibrary;
   imageUrl?: string;
   route: string[];
@@ -111,14 +111,7 @@ const PEOPLE_PREVIEW_LIMIT = 6;
  */
 @Component({
   selector: 'app-home',
-  imports: [
-    NgClass,
-    RouterLink,
-    FormsModule,
-    Navbar,
-    BottomNavComponent,
-    MediaArtwork,
-  ],
+  imports: [NgClass, RouterLink, FormsModule, Navbar, BottomNavComponent, MediaArtwork],
   templateUrl: './home.html',
   styleUrl: './home.css',
 })
@@ -197,9 +190,7 @@ export class Home implements OnInit {
         if (data && data.length > 0) {
           const dureeRotationJour = 30;
           const millisecondeparJour = 1000 * 60 * 60 * 24;
-          const indexActuel = Math.floor(
-            Date.now() / (millisecondeparJour * dureeRotationJour),
-          );
+          const indexActuel = Math.floor(Date.now() / (millisecondeparJour * dureeRotationJour));
           const selectedIndex = indexActuel % data.length;
           this.heroPreche = data[selectedIndex];
         }
@@ -256,7 +247,12 @@ export class Home implements OnInit {
         ...(taissirSpotlight === null ? {} : { taissir: taissirSpotlight }),
       };
     } catch (error) {
-      console.error('Erreur lors du chargement des bibliothèques :', error);
+      const code = (error as { code?: unknown })?.code;
+      console.error(
+        'Erreur lors du chargement des bibliothèques :' +
+          (typeof code === 'string' ? ` [${code}]` : ''),
+        error,
+      );
       this.discoveryError = 'Impossible de charger les bibliothèques pour le moment.';
       this.worksByLibrary = { khassidas: [], taissir: [] };
       this.recitantsByLibrary = { khassidas: [], taissir: [] };
@@ -299,7 +295,7 @@ export class Home implements OnInit {
         library,
         libraryLabel: this.libraryLabel(library),
         title: work.titre,
-        author: work.auteur,
+        author: work.categorie,
         imageUrl: work.imageUrl ?? firstTrack.track.imageUrl,
         recitationCount: details.tracks.length,
         track: firstTrack.track,
@@ -322,11 +318,7 @@ export class Home implements OnInit {
   }
 
   get showPrechesSection(): boolean {
-    return (
-      this.searchActive ||
-      this.libraryFilter === 'all' ||
-      this.libraryFilter === 'preches'
-    );
+    return this.searchActive || this.libraryFilter === 'all' || this.libraryFilter === 'preches';
   }
 
   /** Vrai dès qu'une recherche est saisie, même partiellement. */
@@ -341,8 +333,6 @@ export class Home implements OnInit {
   get quickCards(): HomeQuickCard[] {
     const khassidaWork = this.workQuickCard('khassidas');
     const taissirWork = this.workQuickCard('taissir');
-    const khassidaAuthor = this.authorQuickCard('khassidas');
-    const taissirAuthor = this.authorQuickCard('taissir');
     const khassidaRecitant = this.recitantQuickCard('khassidas');
     const taissirRecitant = this.recitantQuickCard('taissir');
     const oustazCards = this.oustazQuickCards();
@@ -351,19 +341,9 @@ export class Home implements OnInit {
       case 'preches':
         return oustazCards;
       case 'khassidas':
-        return this.compact([
-          khassidaWork,
-          this.workQuickCard('khassidas', 1),
-          khassidaAuthor,
-          khassidaRecitant,
-        ]);
+        return this.compact([khassidaWork, this.workQuickCard('khassidas', 1), khassidaRecitant]);
       case 'taissir':
-        return this.compact([
-          taissirWork,
-          this.workQuickCard('taissir', 1),
-          taissirAuthor,
-          taissirRecitant,
-        ]);
+        return this.compact([taissirWork, this.workQuickCard('taissir', 1), taissirRecitant]);
       default:
         return this.compact([
           khassidaWork,
@@ -385,30 +365,11 @@ export class Home implements OnInit {
     return {
       id: `work:${library}:${work.id}`,
       title: work.titre,
-      subtitle: work.auteur,
+      subtitle: work.categorie,
       icon: 'pi-book',
       ...(work.imageUrl === undefined ? {} : { imageUrl: work.imageUrl }),
       library,
       route: ['/', library, 'oeuvre', work.id],
-    };
-  }
-
-  private authorQuickCard(library: WorkLibrary): HomeQuickCard | null {
-    const authors = this.authorsOf(library);
-    const author = authors[0];
-
-    if (author === undefined) {
-      return null;
-    }
-
-    return {
-      id: `author:${library}:${author.nom}`,
-      title: author.nom,
-      subtitle: `${author.workCount} œuvre${author.workCount === 1 ? '' : 's'}`,
-      icon: 'pi-pen-to-square',
-      ...(author.imageUrl === undefined ? {} : { imageUrl: author.imageUrl }),
-      library,
-      route: ['/', library, 'auteur', author.nom],
     };
   }
 
@@ -422,9 +383,9 @@ export class Home implements OnInit {
     return {
       id: `recitant:${library}:${recitant.id}`,
       title: recitant.nom,
-      subtitle: recitant.type === 'group' ? 'Groupe' : 'Récitant',
-      icon: recitant.type === 'group' ? 'pi-users' : 'pi-user',
-      ...(recitant.imageUrl === undefined ? {} : { imageUrl: recitant.imageUrl }),
+      subtitle: 'Récitant',
+      icon: 'pi-user',
+
       library,
       route: ['/', library, 'recitant', recitant.id],
     };
@@ -541,10 +502,7 @@ export class Home implements OnInit {
   private get historyCards(): HomePlayableCard[] {
     return this.recentlyPlayedService
       .items()
-      .filter(
-        (entry) =>
-          this.libraryFilter === 'all' || entry.track.library === this.libraryFilter,
-      )
+      .filter((entry) => this.libraryFilter === 'all' || entry.track.library === this.libraryFilter)
       .map((entry) => this.toPlayableFromHistory(entry));
   }
 
@@ -633,43 +591,22 @@ export class Home implements OnInit {
   // ---------------------------------------------------------------------------
 
   get peopleCards(): HomePersonCard[] {
-    const authors: HomePersonCard[] = [];
-    const individuals: HomePersonCard[] = [];
-    const groups: HomePersonCard[] = [];
+    const recitants: HomePersonCard[] = [];
 
     for (const library of ['khassidas', 'taissir'] as const) {
       if (this.libraryFilter !== 'all' && this.libraryFilter !== library) {
         continue;
       }
 
-      for (const author of this.authorsOf(library)) {
-        authors.push({
-          key: `author:${library}:${author.nom}`,
-          name: author.nom,
-          subtitle: `${author.workCount} œuvre${author.workCount === 1 ? '' : 's'}`,
-          type: 'author',
-          library,
-          ...(author.imageUrl === undefined ? {} : { imageUrl: author.imageUrl }),
-          route: ['/', library, 'auteur', author.nom],
-        });
-      }
-
       for (const recitant of this.recitantsByLibrary[library]) {
-        const card: HomePersonCard = {
+        recitants.push({
           key: `recitant:${library}:${recitant.id}`,
           name: recitant.nom,
-          subtitle: recitant.type === 'group' ? 'Ensemble vocal' : 'Récitation',
-          type: recitant.type,
+          subtitle: 'Récitant',
+          type: 'recitant',
           library,
-          ...(recitant.imageUrl === undefined ? {} : { imageUrl: recitant.imageUrl }),
           route: ['/', library, 'recitant', recitant.id],
-        };
-
-        if (recitant.type === 'group') {
-          groups.push(card);
-        } else {
-          individuals.push(card);
-        }
+        });
       }
     }
 
@@ -679,8 +616,8 @@ export class Home implements OnInit {
             key: `oustaz-person:${summary.oustaz}`,
             name: summary.oustaz,
             subtitle: `${summary.count} prêche${summary.count === 1 ? '' : 's'}`,
-            type: 'oustaz',
-            library: 'preches',
+            type: 'oustaz' as const,
+            library: 'preches' as const,
             ...(summary.imageUrl === undefined ? {} : { imageUrl: summary.imageUrl }),
             route: ['/', 'preches', 'oustaz', summary.oustaz],
           }))
@@ -691,16 +628,15 @@ export class Home implements OnInit {
     }
 
     if (this.libraryFilter === 'khassidas' || this.libraryFilter === 'taissir') {
-      return [...authors, ...individuals, ...groups];
+      return recitants;
     }
 
-    return this.interleave([authors, individuals, groups, oustazCards]);
+    return this.interleave([recitants, oustazCards]);
   }
 
   /**
-   * Cartes de la section « Auteurs » : seules les oustaz, sans doublon de
-   * nom (un même nom désigne la même personne). Les œuvres (auteurs) ne
-   * sont plus affichées sur l'accueil.
+   * Cartes de la section « Auteurs » : uniquement les oustaz (prêches),
+   * sans doublon de nom.
    */
   get authorCards(): HomePersonCard[] {
     const seen = new Set<string>();
@@ -711,9 +647,7 @@ export class Home implements OnInit {
         continue;
       }
       const key = this.normalizePersonName(card.name);
-      if (seen.has(key)) {
-        continue;
-      }
+      if (seen.has(key)) continue;
       seen.add(key);
       cards.push(card);
     }
@@ -726,17 +660,17 @@ export class Home implements OnInit {
     return name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('fr');
   }
 
-  /** Cartes de la section « Khassidas » : récitants de khassidas (individuels et groupes). */
+  /** Cartes de la section « Khassidas » : récitants de khassidas. */
   get khassidasCards(): HomePersonCard[] {
     return this.peopleCards.filter(
-      (card) => card.library === 'khassidas' && card.type !== 'author',
+      (card) => card.library === 'khassidas' && card.type === 'recitant',
     );
   }
 
-  /** Cartes de la section « Taissir » : récitants de taissir (individuels et groupes). */
+  /** Cartes de la section « Taissir » : récitants de taissir. */
   get taissirCards(): HomePersonCard[] {
     return this.peopleCards.filter(
-      (card) => card.library === 'taissir' && card.type !== 'author',
+      (card) => card.library === 'taissir' && card.type === 'recitant',
     );
   }
 
@@ -756,30 +690,6 @@ export class Home implements OnInit {
 
   togglePeople(): void {
     this.peopleExpanded = !this.peopleExpanded;
-  }
-
-  private authorsOf(library: WorkLibrary): {
-    nom: string;
-    workCount: number;
-    imageUrl?: string;
-  }[] {
-    const counts = new Map<string, { workCount: number; imageUrl?: string }>();
-
-    for (const work of this.worksByLibrary[library]) {
-      const current = counts.get(work.auteur);
-      const imageUrl = current?.imageUrl ?? work.imageUrl;
-
-      counts.set(work.auteur, {
-        workCount: (current?.workCount ?? 0) + 1,
-        ...(imageUrl === undefined ? {} : { imageUrl }),
-      });
-    }
-
-    return [...counts].map(([nom, summary]) => ({
-      nom,
-      workCount: summary.workCount,
-      ...(summary.imageUrl === undefined ? {} : { imageUrl: summary.imageUrl }),
-    }));
   }
 
   private interleave<T>(groups: readonly (readonly T[])[]): T[] {
@@ -822,8 +732,7 @@ export class Home implements OnInit {
     }
 
     return [...counts.values()].sort(
-      (left, right) =>
-        right.count - left.count || left.oustaz.localeCompare(right.oustaz, 'fr'),
+      (left, right) => right.count - left.count || left.oustaz.localeCompare(right.oustaz, 'fr'),
     );
   }
 
@@ -936,14 +845,10 @@ export class Home implements OnInit {
 
   personIconToneClass(type: HomePersonCard['type']): string {
     switch (type) {
-      case 'author':
+      case 'recitant':
         return 'text-emerald-300/80';
-      case 'individual':
-        return 'text-sky-300/80';
-      case 'group':
-        return 'text-amber-300/80';
       case 'oustaz':
-        return 'text-rose-300/80';
+        return 'text-amber-300/80';
     }
   }
 

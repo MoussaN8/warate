@@ -1,95 +1,58 @@
 import { Injectable } from '@angular/core';
 
-import { AudioRecording } from '../model/audio-recording.model';
 import { WorkLibrary } from '../model/audio-track.model';
-import { Recitant } from '../model/recitant.model';
-import { Work } from '../model/work.model';
-import { KHASSIDA_RECORDINGS, KHASSIDA_WORKS } from './fixtures/khassidas.fixtures';
-import { DEMO_RECITANTS } from './fixtures/recitants.fixtures';
-import { TAISSIR_RECORDINGS, TAISSIR_WORKS } from './fixtures/taissir.fixtures';
+import { LibraryAudioRecord } from '../model/library-audio.model';
 import type { LibraryDataSource } from './library-data-source';
+import { KHASSIDA_RECORDINGS, KHASSIDA_WORKS } from './fixtures/khassidas.fixtures';
+import { TAISSIR_RECORDINGS, TAISSIR_WORKS } from './fixtures/taissir.fixtures';
+import { DEMO_RECITANTS } from './fixtures/recitants.fixtures';
 
-/** Copie défensive : le consommateur ne peut pas altérer la fixture d'origine. */
-function copyWork(work: Work): Work {
-  return { ...work };
+function toCategory(library: WorkLibrary): 'khassida' | 'taissir' {
+  return library === 'khassidas' ? 'khassida' : 'taissir';
 }
 
-/** Copie défensive d'une récitation. */
-function copyRecording(recording: AudioRecording): AudioRecording {
-  return { ...recording };
+function buildRecords(
+  library: WorkLibrary,
+  works: readonly { id: string; titre: string; imageUrl?: string }[],
+  recordings: readonly {
+    id: string;
+    workId: string;
+    audioUrl: string;
+    recitantId: string;
+    duree?: string;
+    imageUrl?: string;
+  }[],
+): LibraryAudioRecord[] {
+  const workById = new Map(works.map((w) => [w.id, w]));
+  const recitantById = new Map(DEMO_RECITANTS.map((r) => [r.id, r]));
+  const category = toCategory(library);
+
+  return recordings.flatMap((rec) => {
+    const work = workById.get(rec.workId);
+    const recitant = recitantById.get(rec.recitantId);
+    if (!work || !recitant) return [];
+    return [
+      {
+        id: rec.id, // identifiant explicite et déterministe (fixture)
+        audioUrl: rec.audioUrl,
+        category,
+        cover: rec.imageUrl ?? work.imageUrl ?? 'https://placehold.co/400x400?text=Audio',
+        duree: rec.duree ?? '00:00',
+        recitant: recitant.nom,
+        titre: work.titre,
+      },
+    ];
+  });
 }
 
-/** Copie défensive d'un récitant. */
-function copyRecitant(recitant: Recitant): Recitant {
-  return { ...recitant };
-}
-
-/**
- * Implémentation locale fictive de `LibraryDataSource`.
- *
- * Aucune dépendance à Firebase ou Cloudflare : les données proviennent
- * uniquement des fixtures de démonstration. Chaque lecture renvoie des copies
- * fraîches, afin qu'un consommateur ne puisse jamais modifier les données
- * d'origine ni impacter une lecture ultérieure.
- *
- * Le filtrage est fait à la lecture sur les mêmes tableaux : aucune donnée
- * n'est dupliquée pour les besoins des regroupements.
- */
 @Injectable({
   providedIn: 'root',
 })
 export class LocalLibraryDataSource implements LibraryDataSource {
-  async getWorks(library: WorkLibrary): Promise<readonly Work[]> {
-    return this.worksOf(library).map((work) => copyWork(work));
-  }
-
-  async getRecordings(library: WorkLibrary, workId: string): Promise<readonly AudioRecording[]> {
-    return this.recordingsOf(library)
-      .filter((recording) => recording.workId === workId)
-      .map((recording) => copyRecording(recording));
-  }
-
-  async getWorksByAuthor(library: WorkLibrary, auteur: string): Promise<readonly Work[]> {
-    return this.worksOf(library)
-      .filter((work) => work.auteur === auteur)
-      .map((work) => copyWork(work));
-  }
-
-  async getRecordingsByRecitant(
-    library: WorkLibrary,
-    recitantId: string,
-  ): Promise<readonly AudioRecording[]> {
-    return this.recordingsOf(library)
-      .filter((recording) => recording.recitantId === recitantId)
-      .map((recording) => copyRecording(recording));
-  }
-
-  async getRecitants(): Promise<readonly Recitant[]> {
-    return DEMO_RECITANTS.map((recitant) => copyRecitant(recitant));
-  }
-
-  async getWorkById(library: WorkLibrary, workId: string): Promise<Work | null> {
-    const work = this.worksOf(library).find((candidate) => candidate.id === workId);
-    return work ? copyWork(work) : null;
-  }
-
-  /** Œuvres de la bibliothèque, sans copie : usage interne uniquement. */
-  private worksOf(library: WorkLibrary): readonly Work[] {
-    switch (library) {
-      case 'khassidas':
-        return KHASSIDA_WORKS;
-      case 'taissir':
-        return TAISSIR_WORKS;
+  async getRecordings(library: WorkLibrary): Promise<readonly LibraryAudioRecord[]> {
+    if (library === 'khassidas') {
+      return buildRecords('khassidas', KHASSIDA_WORKS, KHASSIDA_RECORDINGS);
     }
-  }
-
-  /** Récitations de la bibliothèque, sans copie : usage interne uniquement. */
-  private recordingsOf(library: WorkLibrary): readonly AudioRecording[] {
-    switch (library) {
-      case 'khassidas':
-        return KHASSIDA_RECORDINGS;
-      case 'taissir':
-        return TAISSIR_RECORDINGS;
-    }
+    return buildRecords('taissir', TAISSIR_WORKS, TAISSIR_RECORDINGS);
   }
 }
