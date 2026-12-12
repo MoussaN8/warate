@@ -19,29 +19,21 @@ export const DEMO_RECITANTS: readonly Recitant[] = [
   {
     id: RECITANT_AHMADOU_ID,
     nom: 'Ahmadou Ndiaye',
-    type: 'individual',
-    imageUrl: `${DEMO_IMAGE_BASE}/ahmadou-ndiaye.jpg`,
   },
   {
     id: RECITANT_FATOU_ID,
     nom: 'Fatou Sow',
-    type: 'individual',
   },
   {
     id: RECITANT_MOUSSA_ID,
     nom: 'Moussa Diop',
-    type: 'individual',
-    imageUrl: `${DEMO_IMAGE_BASE}/moussa-diop.jpg`,
   },
   {
     id: RECITANT_GROUPE_DAHIRA_ID,
     nom: 'Dahira des étudiants',
-    type: 'group',
-    imageUrl: `${DEMO_IMAGE_BASE}/dahira-etudiants.jpg`,
   },
   {
     id: RECITANT_GROUPE_KHASSIDA_ID,
     nom: 'Groupe Khassida',
-    type: 'group',
   },
 ];

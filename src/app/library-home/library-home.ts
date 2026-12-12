@@ -10,12 +10,6 @@ import { Work } from '../model/work.model';
 import { Navbar } from '../navbar/navbar';
 import { LibraryCatalogService } from '../services/library-catalog.service';
 
-/** Auteur déduit des œuvres chargées, avec le nombre d'œuvres associées. */
-export interface LibraryAuthorSummary {
-  nom: string;
-  workCount: number;
-}
-
 /**
  * Page d'accueil commune aux bibliothèques Khassidas et Taissir.
  *
@@ -43,7 +37,6 @@ export class LibraryHome implements OnInit {
   readonly library: WorkLibrary = this.resolveLibrary();
 
   works: Work[] = [];
-  authors: LibraryAuthorSummary[] = [];
   recitants: Recitant[] = [];
 
   isLoading = true;
@@ -66,12 +59,15 @@ export class LibraryHome implements OnInit {
 
       this.works = [...works];
       this.recitants = [...recitants];
-      this.authors = this.groupAuthors(works);
       this.isLoading = false;
     } catch (error) {
-      console.error('Erreur lors du chargement de la bibliothèque :', error);
+      const code = (error as { code?: unknown })?.code;
+      console.error(
+        'Erreur lors du chargement de la bibliothèque :' +
+          (typeof code === 'string' ? ` [${code}]` : ''),
+        error,
+      );
       this.works = [];
-      this.authors = [];
       this.recitants = [];
       this.errorMessage = 'Impossible de charger cette bibliothèque pour le moment.';
       this.isLoading = false;
@@ -97,20 +93,6 @@ export class LibraryHome implements OnInit {
     return this.isKhassidas
       ? 'Poèmes, panégyriques et invocations des grandes figures soufies.'
       : 'Commentaires, tafsir et récitations pour approfondir la compréhension.';
-  }
-
-  /**
-   * Regroupe les œuvres par auteur, dans l'ordre de première apparition.
-   * Le nom est conservé tel quel : aucune normalisation, aucun doublon.
-   */
-  private groupAuthors(works: readonly Work[]): LibraryAuthorSummary[] {
-    const counts = new Map<string, number>();
-
-    for (const work of works) {
-      counts.set(work.auteur, (counts.get(work.auteur) ?? 0) + 1);
-    }
-
-    return [...counts].map(([nom, workCount]) => ({ nom, workCount }));
   }
 
   private resolveLibrary(): WorkLibrary {

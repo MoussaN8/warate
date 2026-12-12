@@ -106,7 +106,7 @@
               [routerLink]="['/', library, 'oeuvre', work.id]"
               class="flex items-center gap-3.5 rounded-2xl border border-slate-800/80 bg-slate-900/60 p-3 transition hover:border-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
               data-testid="work-card"
-              [attr.aria-label]="'Voir l’œuvre ' + work.titre + ' par ' + work.auteur"
+              [attr.aria-label]="'Voir l’œuvre ' + work.titre"
             >
               <div
                 class="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-700/60 bg-slate-800 shadow-md"
@@ -131,7 +131,6 @@
                   {{ work.categorie }}
                 </span>
                 <h3 class="truncate text-xs font-semibold text-white">{{ work.titre }}</h3>
-                <p class="mt-0.5 truncate text-[11px] text-slate-400">{{ work.auteur }}</p>
               </div>
 
               <i class="pi pi-chevron-right text-slate-600" aria-hidden="true"></i>
@@ -141,63 +140,11 @@
       }
     </section>
 
-    <!-- Auteurs -->
-    <section class="space-y-4" data-testid="authors-section">
-      <div>
-        <h2 class="text-lg font-bold text-white">Auteurs</h2>
-        <p class="mt-1 text-xs text-slate-400">Découvrez les œuvres par auteur</p>
-      </div>
-
-      @if (authors.length === 0) {
-        <div
-          class="flex flex-col items-center justify-center rounded-3xl border border-slate-800/60 bg-slate-900/40 px-4 py-12 text-center"
-          data-testid="authors-empty"
-        >
-          <i class="pi pi-users mb-2 text-2xl text-slate-600"></i>
-          <h3 class="text-xs font-semibold text-white">Aucun auteur à afficher</h3>
-          <p class="mt-1 text-[11px] text-slate-400">
-            Les auteurs apparaîtront avec les œuvres de la bibliothèque.
-          </p>
-        </div>
-      } @else {
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          @for (author of authors; track author.nom) {
-            <a
-              [routerLink]="['/', library, 'auteur', author.nom]"
-              class="flex items-center gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/60 p-3.5 transition hover:border-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
-              data-testid="author-card"
-              [attr.aria-label]="'Voir les œuvres de ' + author.nom"
-            >
-              <div
-                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border"
-                [ngClass]="
-                  isKhassidas
-                    ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                    : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
-                "
-              >
-                <i class="pi pi-user text-sm"></i>
-              </div>
-
-              <div class="min-w-0 flex-1">
-                <p class="truncate text-xs font-semibold text-white">{{ author.nom }}</p>
-                <p class="text-[10px] text-slate-400">
-                  {{ author.workCount }} œuvre{{ author.workCount === 1 ? '' : 's' }}
-                </p>
-              </div>
-
-              <i class="pi pi-chevron-right text-slate-600" aria-hidden="true"></i>
-            </a>
-          }
-        </div>
-      }
-    </section>
-
-    <!-- Récitants et groupes -->
+    <!-- Récitants -->
     <section class="space-y-4" data-testid="recitants-section">
       <div>
-        <h2 class="text-lg font-bold text-white">Récitants et groupes</h2>
-        <p class="mt-1 text-xs text-slate-400">Voix individuelles et ensembles</p>
+        <h2 class="text-lg font-bold text-white">Récitants</h2>
+        <p class="mt-1 text-xs text-slate-400">Les voix disponibles dans cette bibliothèque</p>
       </div>
 
       @if (recitants.length === 0) {
@@ -223,18 +170,15 @@
               <div
                 class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-700/60 bg-slate-800"
               >
-                @if (recitant.imageUrl) {
+                @if (false) {
                   <img
-                    [src]="recitant.imageUrl"
+                    [src]=""
                     [alt]="recitant.nom"
                     class="h-full w-full object-cover"
                     loading="lazy"
                   />
                 } @else {
-                  <i
-                    class="pi text-lg text-slate-500"
-                    [ngClass]="recitant.type === 'group' ? 'pi-users' : 'pi-user'"
-                  ></i>
+                  <i class="pi text-lg text-slate-500" ngClass="pi-user"></i>
                 }
               </div>
 
@@ -243,14 +187,10 @@
 
                 <span
                   class="mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider"
-                  [ngClass]="
-                    recitant.type === 'group'
-                      ? 'border-amber-500/30 bg-amber-500/10 text-amber-300'
-                      : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                  "
+                  [ngClass]="'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'"
                 >
-                  <i class="pi" [ngClass]="recitant.type === 'group' ? 'pi-users' : 'pi-user'"></i>
-                  {{ recitant.type === 'group' ? 'Groupe' : 'Individuel' }}
+                  <i class="pi" [ngClass]="'pi-user'"></i>
+                  Récitant
                 </span>
               </div>
             </a>

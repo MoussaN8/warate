@@ -82,36 +82,29 @@
           class="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-700/60 bg-slate-800"
           data-testid="recitant-avatar"
         >
-          @if (recitant.imageUrl) {
+          @if (false) {
             <img
-              [src]="recitant.imageUrl"
-              [alt]="recitant.nom"
+              [src]=""
+              [alt]="recitant?.nom ?? 'Récitant'"
               class="h-full w-full object-cover"
               loading="lazy"
             />
           } @else {
-            <i
-              class="pi text-3xl text-slate-500"
-              [ngClass]="recitant.type === 'group' ? 'pi-users' : 'pi-user'"
-            ></i>
+            <i class="pi text-3xl text-slate-500" [ngClass]="'pi-user'"></i>
           }
         </div>
 
         <div class="min-w-0 space-y-2">
           <h1 class="text-2xl font-black tracking-tight text-white" data-testid="recitant-name">
-            {{ recitant.nom }}
+            {{ recitant?.nom }}
           </h1>
 
           <span
             class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider"
-            [ngClass]="
-              recitant.type === 'group'
-                ? 'border-amber-500/30 bg-amber-500/10 text-amber-300'
-                : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-            "
+            [ngClass]="'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'"
           >
-            <i class="pi" [ngClass]="recitant.type === 'group' ? 'pi-users' : 'pi-user'"></i>
-            {{ recitant.type === 'group' ? 'Groupe' : 'Individuel' }}
+            <i class="pi" [ngClass]="'pi-user'"></i>
+            Récitant
           </span>
 
           <p class="text-xs text-slate-400">
@@ -158,18 +151,15 @@
                   class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-700/60 bg-slate-800"
                   data-testid="recitation-recitant"
                 >
-                  @if (entry.recitant.imageUrl) {
+                  @if (false) {
                     <img
-                      [src]="entry.recitant.imageUrl"
+                      [src]=""
                       [alt]="entry.recitant.nom"
                       class="h-full w-full object-cover"
                       loading="lazy"
                     />
                   } @else {
-                    <i
-                      class="pi text-lg text-slate-500"
-                      [ngClass]="entry.recitant.type === 'group' ? 'pi-users' : 'pi-user'"
-                    ></i>
+                    <i class="pi text-lg text-slate-500" [ngClass]="'pi-user'"></i>
                   }
                 </div>
 
@@ -199,12 +189,12 @@
                         {{ entry.display.duration }}
                       </span>
                     }
-                    @if (entry.display.author) {
+                    @if (entry.recitant.nom) {
                       <span
                         class="inline-flex items-center gap-1 rounded-full border border-slate-800 bg-slate-900 px-2 py-0.5 text-[9px] font-semibold text-slate-400"
                       >
                         <i class="pi pi-pen-to-square text-[8px]"></i>
-                        {{ entry.display.author }}
+                        {{ entry.recitant.nom }}
                       </span>
                     }
                   </div>
