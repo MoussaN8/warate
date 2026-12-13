@@ -3,7 +3,9 @@
   <div class="flex items-center justify-between mb-6">
     <div>
       <h1 class="text-xl font-bold text-white">Téléchargements</h1>
-      <p class="text-xs text-slate-400 mt-1">Vos prêches accessibles sans connexion Internet</p>
+      <p class="text-xs text-slate-400 mt-1">
+        Vos prêches, khassidas et taissirs accessibles sans connexion Internet
+      </p>
     </div>
     <div
       class="w-10 h-10 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400"
@@ -22,10 +24,10 @@
       >
         <i class="pi pi-exclamation-triangle text-2xl text-slate-400"></i>
       </div>
-      <h3 class="text-sm font-semibold text-white">Vos téléchargements sont indisponibles</h3>
+      <h3 class="text-sm font-semibold text-white">Impossible de charger vos téléchargements</h3>
       <p class="text-xs text-slate-400 mt-1 max-w-xs leading-relaxed">
-        Le stockage local n'est pas disponible pour le moment. Vos téléchargements ne peuvent pas
-        être consultés.
+        Le stockage local n'est pas disponible pour le moment. Aucun audio hors connexion ne peut
+        être consulté.
       </p>
       <button
         type="button"
@@ -44,10 +46,12 @@
       >
         <i class="pi pi-wifi-off text-2xl"></i>
       </div>
-      <h3 class="text-sm font-semibold text-white">Aucun prêche téléchargé</h3>
+      <h3 class="text-sm font-semibold text-white">Aucun audio téléchargé</h3>
       <p class="text-xs text-slate-400 mt-1.5 max-w-xs leading-relaxed">
-        Téléchargez des prêches depuis l'accueil ou le lecteur pour pouvoir les écouter hors-ligne.
+        Téléchargez des prêches, des khassidas ou des taissirs depuis leur bibliothèque ou leur
+        lecteur pour les écouter sans connexion Internet.
       </p>
+      <p class="mt-2 text-[11px] text-slate-500">Aucun audio disponible hors connexion.</p>
     </div>
   } @else {
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -59,11 +63,15 @@
           (keydown)="onCardKeydown($event, download)"
           class="group relative flex items-center gap-3.5 p-3 rounded-2xl bg-slate-900/60 border border-slate-800/80 hover:border-slate-700 hover:bg-slate-900 transition-all cursor-pointer active:scale-[0.98]"
         >
-          <div class="relative w-16 h-16 rounded-xl overflow-hidden shrink-0 shadow-md">
-            <img
+          <div
+            class="relative w-16 h-16 rounded-xl overflow-hidden shrink-0 shadow-md bg-slate-800"
+          >
+            <app-media-artwork
               [src]="download.track.imageUrl"
               [alt]="download.track.titre"
-              class="w-full h-full object-cover"
+              icon="pi-headphones"
+              fallbackSrc="/logo2.jpg"
+              iconToneClass="text-emerald-300/60 text-xl"
             />
             <div
               class="absolute inset-0 bg-slate-950/40 flex items-center justify-center transition-opacity"
@@ -94,6 +102,11 @@
             <p class="text-[11px] text-slate-400 truncate mt-0.5">
               {{ download.display?.author ?? download.track.interprete }}
             </p>
+            @if (download.display?.duration) {
+              <p class="text-[10px] font-semibold text-emerald-300/80 truncate mt-0.5 tabular-nums">
+                {{ download.display?.duration }}
+              </p>
+            }
           </div>
 
           <!-- Bouton pour supprimer du stockage -->

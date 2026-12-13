@@ -29,10 +29,10 @@ describe('BottomNavComponent', () => {
 
     expect(links.map((link) => link.textContent?.trim())).toEqual([
       'Accueil',
+      'Prêches',
       'Khassidas',
       'Taissir',
       'Favoris',
-      'Hors-ligne',
     ]);
   });
 
@@ -42,7 +42,7 @@ describe('BottomNavComponent', () => {
       link.getAttribute('href'),
     );
 
-    expect(hrefs).toEqual(['/Accueil', '/khassidas', '/taissir', '/Favoris', '/Hors-ligne']);
+    expect(hrefs).toEqual(['/Accueil', '/preches', '/khassidas', '/taissir', '/Favoris']);
   });
 
   it('should update the active tab', () => {

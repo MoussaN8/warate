@@ -7,6 +7,7 @@ import { LibraryHome } from './library-home/library-home';
 import { LibraryRecitant } from './library-recitant/library-recitant';
 import { LibraryWorkDetail } from './library-work-detail/library-work-detail';
 import { PrecheOustaz } from './preche-oustaz/preche-oustaz';
+import { Preches } from './preches/preches';
 
 export const routes: Routes = [
   { path: 'Accueil', component: Home },
@@ -28,6 +29,7 @@ export const routes: Routes = [
     component: LibraryRecitant,
     data: { library: 'taissir' },
   },
+  { path: 'preches', component: Preches },
   { path: 'preches/oustaz/:oustazName', component: PrecheOustaz },
   { path: 'Favoris', component: Favoris },
   { path: 'Hors-ligne', component: HorsLigne },

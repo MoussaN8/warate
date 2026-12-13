@@ -1,205 +1,437 @@
-<div class="min-h-screen text-slate-100 p-4 pb-28 max-w-5xl mx-auto space-y-8">
-  <!-- Navigation desktop -->
-  <app-navbar></app-navbar>
+@if (isKhassidas) {
+  <div class="kh-page min-h-screen text-[#e8ecea] pb-28">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6">
+      <!-- Navigation desktop -->
+      <app-navbar></app-navbar>
 
-  <!-- En-tête de bibliothèque -->
-  <header class="relative overflow-hidden rounded-3xl border border-slate-800 bg-slate-900/60 p-6">
-    <div
-      class="pointer-events-none absolute inset-0 bg-gradient-to-br from-emerald-500/10 via-transparent to-amber-500/10"
-    ></div>
-
-    <div class="relative flex items-start justify-between gap-4">
-      <div class="space-y-2">
-        <span
-          class="inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-widest"
-          [ngClass]="
-            isKhassidas
-              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-              : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
-          "
-        >
-          <i class="pi" [ngClass]="isKhassidas ? 'pi-book' : 'pi-headphones'"></i>
-          Bibliothèque
-        </span>
-
-        <h1 class="text-3xl font-black tracking-tight text-white" data-testid="library-title">
-          {{ libraryTitle }}
-        </h1>
-
-        <p class="max-w-xl text-sm leading-relaxed text-slate-400">
-          {{ libraryDescription }}
-        </p>
-      </div>
-
-      <div
-        class="hidden sm:flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border"
-        [ngClass]="
-          isKhassidas
-            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-            : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
-        "
-      >
-        <i class="pi text-2xl" [ngClass]="isKhassidas ? 'pi-book' : 'pi-headphones'"></i>
-      </div>
-    </div>
-  </header>
-
-  @if (isLoading) {
-    <!-- État de chargement -->
-    <div
-      class="flex flex-col items-center justify-center py-16 text-slate-500"
-      data-testid="library-loading"
-    >
-      <i class="pi pi-spin pi-spinner mb-3 text-xl text-emerald-400"></i>
-      <span class="text-xs">Chargement de la bibliothèque…</span>
-    </div>
-  } @else if (errorMessage) {
-    <!-- État d'erreur : distinct de l'état vide -->
-    <div
-      class="flex flex-col items-center justify-center rounded-3xl border border-slate-800/60 bg-slate-900/40 px-4 py-16 text-center"
-      data-testid="library-error"
-    >
-      <div
-        class="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-slate-800/80 text-slate-500"
-      >
-        <i class="pi pi-exclamation-triangle text-2xl text-slate-400"></i>
-      </div>
-      <h2 class="text-xs font-semibold text-white">Bibliothèque indisponible</h2>
-      <p class="mt-1 max-w-xs text-[11px] leading-relaxed text-slate-400">
-        {{ errorMessage }}
-      </p>
-      <button
-        type="button"
-        (click)="retryLoad()"
-        class="mt-4 rounded-full bg-emerald-500 px-5 py-2 text-xs font-bold text-slate-950 transition hover:bg-amber-400"
-      >
-        Réessayer
-      </button>
-    </div>
-  } @else {
-    <!-- Œuvres -->
-    <section class="space-y-4" data-testid="works-section">
-      <div>
-        <h2 class="text-lg font-bold text-white">Œuvres</h2>
-        <p class="mt-1 text-xs text-slate-400">
-          {{ works.length }} œuvre{{ works.length === 1 ? '' : 's' }} disponible{{
-            works.length === 1 ? '' : 's'
-          }}
-        </p>
-      </div>
-
-      @if (works.length === 0) {
-        <div
-          class="flex flex-col items-center justify-center rounded-3xl border border-slate-800/60 bg-slate-900/40 px-4 py-12 text-center"
-          data-testid="works-empty"
-        >
-          <i class="pi pi-book mb-2 text-2xl text-slate-600"></i>
-          <h3 class="text-xs font-semibold text-white">Aucune œuvre disponible</h3>
-          <p class="mt-1 text-[11px] text-slate-400">
-            Cette bibliothèque ne contient pas encore d'œuvre.
-          </p>
-        </div>
-      } @else {
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          @for (work of works; track work.id) {
-            <a
-              [routerLink]="['/', library, 'oeuvre', work.id]"
-              class="flex items-center gap-3.5 rounded-2xl border border-slate-800/80 bg-slate-900/60 p-3 transition hover:border-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
-              data-testid="work-card"
-              [attr.aria-label]="'Voir l’œuvre ' + work.titre"
+      <!-- En-tête -->
+      <header class="pt-6 sm:pt-10 pb-6 sm:pb-8">
+        <div class="flex items-start justify-between gap-4">
+          <div class="min-w-0">
+            <p
+              class="kh-gold-label text-[11px] sm:text-xs font-semibold tracking-[0.28em] uppercase text-[#d4b26a]"
             >
-              <div
-                class="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-700/60 bg-slate-800 shadow-md"
-              >
-                @if (work.imageUrl) {
-                  <img
-                    [src]="work.imageUrl"
-                    [alt]="work.titre"
-                    class="h-full w-full object-cover"
-                    loading="lazy"
-                  />
-                } @else {
-                  <i class="pi pi-book text-lg text-slate-500"></i>
-                }
-              </div>
+              Bibliothèque
+            </p>
+            <h1
+              class="mt-3 font-serif text-4xl sm:text-5xl lg:text-6xl font-semibold tracking-tight text-[#f3f5f4]"
+              data-testid="library-title"
+            >
+              Khassidas
+            </h1>
+            <p class="mt-4 max-w-2xl text-sm sm:text-[15px] leading-7 text-[#9aa7a3]">
+              {{ libraryDescription }}
+            </p>
+          </div>
+        </div>
+      </header>
 
-              <div class="min-w-0 flex-1">
-                <span
-                  class="mb-0.5 block text-[10px] font-semibold uppercase tracking-wider"
-                  [ngClass]="isKhassidas ? 'text-emerald-400' : 'text-amber-400'"
+      <!-- Onglets -->
+      <div class="border-b border-[#243331]" data-testid="library-tabs">
+        <nav class="flex gap-8 sm:gap-10" aria-label="Sections de la bibliothèque">
+          <button
+            type="button"
+            (click)="setTab('khassidas')"
+            class="relative pb-4 text-sm sm:text-[15px] font-medium transition-colors"
+            [ngClass]="
+              activeTab === 'khassidas' ? 'text-[#45d6b5]' : 'text-[#8a9692] hover:text-[#d7dddb]'
+            "
+            [attr.aria-selected]="activeTab === 'khassidas'"
+            data-testid="tab-khassidas"
+          >
+            Khassidas
+            @if (activeTab === 'khassidas') {
+              <span
+                class="absolute left-0 right-0 -bottom-px h-[2px] rounded-full bg-[#45d6b5]"
+              ></span>
+            }
+          </button>
+          <button
+            type="button"
+            (click)="setTab('recitants')"
+            class="relative pb-4 text-sm sm:text-[15px] font-medium transition-colors"
+            [ngClass]="
+              activeTab === 'recitants' ? 'text-[#45d6b5]' : 'text-[#8a9692] hover:text-[#d7dddb]'
+            "
+            [attr.aria-selected]="activeTab === 'recitants'"
+            data-testid="tab-recitants"
+          >
+            Récitants &amp; Kourels
+            @if (activeTab === 'recitants') {
+              <span
+                class="absolute left-0 right-0 -bottom-px h-[2px] rounded-full bg-[#45d6b5]"
+              ></span>
+            }
+          </button>
+        </nav>
+      </div>
+
+      @if (isLoading) {
+        <div
+          class="flex flex-col items-center justify-center py-20 text-[#7f8c88]"
+          data-testid="library-loading"
+        >
+          <i class="pi pi-spin pi-spinner mb-3 text-2xl text-[#45d6b5]"></i>
+          <span class="text-sm">Chargement de la bibliothèque…</span>
+        </div>
+      } @else if (errorMessage) {
+        <div
+          class="mt-10 flex flex-col items-center justify-center rounded-2xl border border-[#243331] bg-[#162120] px-6 py-16 text-center"
+          data-testid="library-error"
+        >
+          <div
+            class="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#1e2b29] text-[#7f8c88]"
+          >
+            <i class="pi pi-exclamation-triangle text-2xl"></i>
+          </div>
+          <h2 class="text-sm font-semibold text-[#f3f5f4]">Bibliothèque indisponible</h2>
+          <p class="mt-2 max-w-xs text-xs leading-relaxed text-[#8a9692]">{{ errorMessage }}</p>
+          <button
+            type="button"
+            (click)="retryLoad()"
+            class="mt-5 rounded-full bg-[#45d6b5] px-6 py-2.5 text-xs font-bold text-[#0f1a17] transition hover:bg-[#5ee6c7]"
+          >
+            Réessayer
+          </button>
+        </div>
+      } @else if (activeTab === 'khassidas') {
+        <!-- Onglet Khassidas -->
+        <section class="pt-8 sm:pt-10" data-testid="works-section">
+          <div class="mb-6 sm:mb-8">
+            <h2 class="font-serif text-2xl sm:text-3xl font-semibold text-[#f3f5f4]">
+              Œuvres majeures
+            </h2>
+          </div>
+
+          @if (allTracks.length === 0) {
+            <div
+              class="flex flex-col items-center justify-center rounded-2xl border border-[#243331] bg-[#162120] px-6 py-16 text-center"
+              data-testid="works-empty"
+            >
+              <i class="pi pi-book mb-3 text-2xl text-[#5f6d69]"></i>
+              <h3 class="text-sm font-semibold text-[#f3f5f4]">Aucune khassida disponible</h3>
+              <p class="mt-2 text-xs text-[#8a9692]">
+                Les enregistrements apparaîtront ici dès qu’ils seront disponibles.
+              </p>
+            </div>
+          } @else {
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+              @for (entry of allTracks; track entry.track.id) {
+                <article
+                  class="group flex items-center gap-4 sm:gap-5 rounded-2xl border bg-[#182321] p-3 sm:p-4 transition-colors"
+                  [ngClass]="
+                    isCurrent(entry)
+                      ? 'border-[#45d6b5]/40 bg-[#182a27]'
+                      : 'border-[#243331] hover:border-[#34504b]'
+                  "
+                  data-testid="work-card"
                 >
-                  {{ work.categorie }}
-                </span>
-                <h3 class="truncate text-xs font-semibold text-white">{{ work.titre }}</h3>
-              </div>
+                  <button
+                    type="button"
+                    class="relative h-20 w-20 sm:h-24 sm:w-24 shrink-0 overflow-hidden rounded-xl bg-[#22302d] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#45d6b5]"
+                    (click)="play(entry)"
+                    [attr.aria-label]="
+                      (isPlayingEntry(entry) ? 'Mettre en pause ' : 'Lire ') + entry.track.titre
+                    "
+                    data-testid="khassida-play-cover"
+                  >
+                    @if (entry.track.imageUrl) {
+                      <img
+                        [src]="entry.track.imageUrl"
+                        [alt]="entry.track.titre"
+                        class="h-full w-full object-cover"
+                        loading="lazy"
+                      />
+                    } @else {
+                      <div class="flex h-full w-full items-center justify-center text-[#5f6d69]">
+                        <i class="pi pi-image text-2xl"></i>
+                      </div>
+                    }
+                  </button>
 
-              <i class="pi pi-chevron-right text-slate-600" aria-hidden="true"></i>
-            </a>
+                  <div class="min-w-0 flex-1 py-1">
+                    <p
+                      class="font-serif text-[1.35rem] sm:text-2xl leading-tight text-[#f3f5f4] truncate"
+                      [title]="entry.track.titre"
+                    >
+                      {{ entry.track.titre }}
+                    </p>
+                    <p
+                      class="mt-2 text-[11px] sm:text-xs font-semibold tracking-[0.12em] uppercase text-[#8a9692] truncate"
+                    >
+                      {{ entry.track.interprete || entry.recitant.nom }}
+                    </p>
+                    <div class="mt-3 flex items-center gap-2 text-[#45d6b5]">
+                      <i class="pi pi-clock text-[11px]"></i>
+                      <span class="text-xs sm:text-sm font-medium tabular-nums">
+                        {{ entry.display.duration || entry.record.duree }}
+                      </span>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    class="flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-full border transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#45d6b5]"
+                    [ngClass]="
+                      isPlayingEntry(entry)
+                        ? 'border-[#45d6b5] bg-[#45d6b5] text-[#0f1a17] shadow-[0_0_0_4px_rgba(69,214,181,0.10)]'
+                        : isCurrent(entry)
+                          ? 'border-[#45d6b5]/60 bg-transparent text-[#45d6b5]'
+                          : 'border-[#3a4a47] bg-transparent text-[#8a9692] hover:border-[#45d6b5] hover:text-[#45d6b5]'
+                    "
+                    (click)="play(entry)"
+                    [attr.aria-label]="
+                      (isPlayingEntry(entry) ? 'Mettre en pause ' : 'Lire ') + entry.track.titre
+                    "
+                    [attr.aria-pressed]="isPlayingEntry(entry)"
+                    data-testid="khassida-play"
+                  >
+                    <i
+                      class="pi"
+                      [ngClass]="isPlayingEntry(entry) ? 'pi-pause' : 'pi-play'"
+                      [style.margin-left]="isPlayingEntry(entry) ? '0' : '2px'"
+                    ></i>
+                  </button>
+                </article>
+              }
+            </div>
           }
-        </div>
+        </section>
+      } @else {
+        <!-- Onglet Récitants & Kourels -->
+        <section class="pt-8 sm:pt-10" data-testid="recitants-section">
+          <div class="mb-6 sm:mb-8 flex items-end justify-between gap-4">
+            <h2 class="font-serif text-2xl sm:text-3xl font-semibold text-[#f3f5f4]">
+              Récitants &amp; Kourels
+            </h2>
+          </div>
+
+          @if (recitantSummaries.length === 0) {
+            <div
+              class="flex flex-col items-center justify-center rounded-2xl border border-[#243331] bg-[#162120] px-6 py-16 text-center"
+              data-testid="recitants-empty"
+            >
+              <i class="pi pi-users mb-3 text-2xl text-[#5f6d69]"></i>
+              <h3 class="text-sm font-semibold text-[#f3f5f4]">Aucun récitant à afficher</h3>
+              <p class="mt-2 text-xs text-[#8a9692]">
+                Les récitants apparaîtront ici lorsqu’ils seront disponibles.
+              </p>
+            </div>
+          } @else {
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+              @for (item of recitantSummaries; track item.recitant.id) {
+                <a
+                  [routerLink]="['/', library, 'recitant', item.recitant.id]"
+                  class="group flex items-center gap-4 rounded-2xl border border-[#243331] bg-[#182321] p-4 sm:p-5 transition-colors hover:border-[#34504b]"
+                  data-testid="recitant-card"
+                  [attr.aria-label]="'Voir les récitations de ' + item.recitant.nom"
+                >
+                  <div
+                    class="h-16 w-16 sm:h-20 sm:w-20 shrink-0 overflow-hidden rounded-xl bg-[#22302d] border border-[#2a3a37] flex items-center justify-center"
+                  >
+                    @if (item.cover) {
+                      <img
+                        [src]="item.cover"
+                        [alt]="item.recitant.nom"
+                        class="h-full w-full object-cover"
+                        loading="lazy"
+                      />
+                    } @else {
+                      <span class="font-serif text-xl text-[#7f8c88]">{{
+                        item.recitant.nom.charAt(0)
+                      }}</span>
+                    }
+                  </div>
+                  <div class="min-w-0 flex-1">
+                    <p
+                      class="font-serif text-xl sm:text-2xl leading-tight text-[#f3f5f4] truncate uppercase"
+                    >
+                      {{ item.recitant.nom }}
+                    </p>
+                    <p
+                      class="mt-2 text-[11px] sm:text-xs font-semibold tracking-[0.14em] uppercase text-[#45d6b5]"
+                    >
+                      {{ item.count }} enregistrement{{ item.count > 1 ? 's' : '' }}
+                    </p>
+                  </div>
+                  <i
+                    class="pi pi-chevron-right text-[#5f6d69] group-hover:text-[#45d6b5] transition-colors"
+                    aria-hidden="true"
+                  ></i>
+                </a>
+              }
+            </div>
+          }
+        </section>
       }
-    </section>
+    </div>
+  </div>
 
-    <!-- Récitants -->
-    <section class="space-y-4" data-testid="recitants-section">
-      <div>
-        <h2 class="text-lg font-bold text-white">Récitants</h2>
-        <p class="mt-1 text-xs text-slate-400">Les voix disponibles dans cette bibliothèque</p>
-      </div>
+  <!-- Navigation fixe PWA sur mobile -->
+  <app-bottom-nav></app-bottom-nav>
+} @else {
+  <!-- Taissir (inchangé) -->
+  <div class="min-h-screen text-slate-100 p-4 pb-28 max-w-5xl mx-auto space-y-8">
+    <app-navbar></app-navbar>
 
-      @if (recitants.length === 0) {
+    <header
+      class="relative overflow-hidden rounded-3xl border border-slate-800 bg-slate-900/60 p-6"
+    >
+      <div
+        class="pointer-events-none absolute inset-0 bg-gradient-to-br from-emerald-500/10 via-transparent to-amber-500/10"
+      ></div>
+      <div class="relative flex items-start justify-between gap-4">
+        <div class="space-y-2">
+          <span
+            class="inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-widest border-amber-500/30 bg-amber-500/10 text-amber-300"
+          >
+            <i class="pi pi-headphones"></i>
+            Bibliothèque
+          </span>
+          <h1 class="text-3xl font-black tracking-tight text-white" data-testid="library-title">
+            {{ libraryTitle }}
+          </h1>
+          <p class="max-w-xl text-sm leading-relaxed text-slate-400">{{ libraryDescription }}</p>
+        </div>
         <div
-          class="flex flex-col items-center justify-center rounded-3xl border border-slate-800/60 bg-slate-900/40 px-4 py-12 text-center"
-          data-testid="recitants-empty"
+          class="hidden sm:flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-300"
         >
-          <i class="pi pi-users mb-2 text-2xl text-slate-600"></i>
-          <h3 class="text-xs font-semibold text-white">Aucun récitant à afficher</h3>
-          <p class="mt-1 text-[11px] text-slate-400">
-            Les récitants et groupes apparaîtront ici lorsqu'ils seront disponibles.
+          <i class="pi text-2xl pi-headphones"></i>
+        </div>
+      </div>
+    </header>
+
+    @if (isLoading) {
+      <div
+        class="flex flex-col items-center justify-center py-16 text-slate-500"
+        data-testid="library-loading"
+      >
+        <i class="pi pi-spin pi-spinner mb-3 text-xl text-emerald-400"></i>
+        <span class="text-xs">Chargement de la bibliothèque…</span>
+      </div>
+    } @else if (errorMessage) {
+      <div
+        class="flex flex-col items-center justify-center rounded-3xl border border-slate-800/60 bg-slate-900/40 px-4 py-16 text-center"
+        data-testid="library-error"
+      >
+        <div
+          class="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-slate-800/80 text-slate-500"
+        >
+          <i class="pi pi-exclamation-triangle text-2xl text-slate-400"></i>
+        </div>
+        <h2 class="text-xs font-semibold text-white">Bibliothèque indisponible</h2>
+        <p class="mt-1 max-w-xs text-[11px] leading-relaxed text-slate-400">{{ errorMessage }}</p>
+        <button
+          type="button"
+          (click)="retryLoad()"
+          class="mt-4 rounded-full bg-emerald-500 px-5 py-2 text-xs font-bold text-slate-950 transition hover:bg-amber-400"
+        >
+          Réessayer
+        </button>
+      </div>
+    } @else {
+      <section class="space-y-4" data-testid="works-section">
+        <div>
+          <h2 class="text-lg font-bold text-white">Œuvres</h2>
+          <p class="mt-1 text-xs text-slate-400">
+            {{ works.length }} œuvre{{ works.length === 1 ? '' : 's' }} disponible{{
+              works.length === 1 ? '' : 's'
+            }}
           </p>
         </div>
-      } @else {
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          @for (recitant of recitants; track recitant.id) {
-            <a
-              [routerLink]="['/', library, 'recitant', recitant.id]"
-              class="flex items-center gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/60 p-3.5 transition hover:border-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
-              data-testid="recitant-card"
-              [attr.aria-label]="'Voir les récitations de ' + recitant.nom"
-            >
-              <div
-                class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-700/60 bg-slate-800"
+        @if (works.length === 0) {
+          <div
+            class="flex flex-col items-center justify-center rounded-3xl border border-slate-800/60 bg-slate-900/40 px-4 py-12 text-center"
+            data-testid="works-empty"
+          >
+            <i class="pi pi-book mb-2 text-2xl text-slate-600"></i>
+            <h3 class="text-xs font-semibold text-white">Aucune œuvre disponible</h3>
+            <p class="mt-1 text-[11px] text-slate-400">
+              Cette bibliothèque ne contient pas encore d'œuvre.
+            </p>
+          </div>
+        } @else {
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            @for (work of works; track work.id) {
+              <a
+                [routerLink]="['/', library, 'oeuvre', work.id]"
+                class="flex items-center gap-3.5 rounded-2xl border border-slate-800/80 bg-slate-900/60 p-3 transition hover:border-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+                data-testid="work-card"
+                [attr.aria-label]="'Voir l’œuvre ' + work.titre"
               >
-                @if (false) {
-                  <img
-                    [src]=""
-                    [alt]="recitant.nom"
-                    class="h-full w-full object-cover"
-                    loading="lazy"
-                  />
-                } @else {
+                <div
+                  class="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-700/60 bg-slate-800 shadow-md"
+                >
+                  @if (work.imageUrl) {
+                    <img
+                      [src]="work.imageUrl"
+                      [alt]="work.titre"
+                      class="h-full w-full object-cover"
+                      loading="lazy"
+                    />
+                  } @else {
+                    <i class="pi pi-book text-lg text-slate-500"></i>
+                  }
+                </div>
+                <div class="min-w-0 flex-1">
+                  <span
+                    class="mb-0.5 block text-[10px] font-semibold uppercase tracking-wider text-amber-400"
+                    >{{ work.categorie }}</span
+                  >
+                  <h3 class="truncate text-xs font-semibold text-white">{{ work.titre }}</h3>
+                </div>
+                <i class="pi pi-chevron-right text-slate-600" aria-hidden="true"></i>
+              </a>
+            }
+          </div>
+        }
+      </section>
+
+      <section class="space-y-4" data-testid="recitants-section">
+        <div>
+          <h2 class="text-lg font-bold text-white">Récitants</h2>
+          <p class="mt-1 text-xs text-slate-400">Les voix disponibles dans cette bibliothèque</p>
+        </div>
+        @if (recitants.length === 0) {
+          <div
+            class="flex flex-col items-center justify-center rounded-3xl border border-slate-800/60 bg-slate-900/40 px-4 py-12 text-center"
+            data-testid="recitants-empty"
+          >
+            <i class="pi pi-users mb-2 text-2xl text-slate-600"></i>
+            <h3 class="text-xs font-semibold text-white">Aucun récitant à afficher</h3>
+            <p class="mt-1 text-[11px] text-slate-400">
+              Les récitants et groupes apparaîtront ici lorsqu'ils seront disponibles.
+            </p>
+          </div>
+        } @else {
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            @for (recitant of recitants; track recitant.id) {
+              <a
+                [routerLink]="['/', library, 'recitant', recitant.id]"
+                class="flex items-center gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/60 p-3.5 transition hover:border-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+                data-testid="recitant-card"
+                [attr.aria-label]="'Voir les récitations de ' + recitant.nom"
+              >
+                <div
+                  class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-700/60 bg-slate-800"
+                >
                   <i class="pi text-lg text-slate-500" ngClass="pi-user"></i>
-                }
-              </div>
-
-              <div class="min-w-0 flex-1">
-                <p class="truncate text-xs font-semibold text-white">{{ recitant.nom }}</p>
-
-                <span
-                  class="mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider"
-                  [ngClass]="'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'"
-                >
-                  <i class="pi" [ngClass]="'pi-user'"></i>
-                  Récitant
-                </span>
-              </div>
-            </a>
-          }
-        </div>
-      }
-    </section>
-  }
-</div>
-
-<!-- Navigation fixe PWA sur mobile -->
-<app-bottom-nav></app-bottom-nav>
+                </div>
+                <div class="min-w-0 flex-1">
+                  <p class="truncate text-xs font-semibold text-white">{{ recitant.nom }}</p>
+                  <span
+                    class="mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider bg-emerald-500/10 text-emerald-300 border-emerald-500/30"
+                  >
+                    <i class="pi" [ngClass]="'pi-user'"></i>
+                    Récitant
+                  </span>
+                </div>
+              </a>
+            }
+          </div>
+        }
+      </section>
+    }
+  </div>
+  <app-bottom-nav></app-bottom-nav>
+}

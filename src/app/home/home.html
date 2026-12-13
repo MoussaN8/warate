@@ -254,65 +254,88 @@
         </section>
       }
 
-      <!-- D. Auteurs, Khassidas, Taissir -->
-      @for (section of peopleSections; track section.id) {
-        @if (section.cards.length > 0) {
-          <section class="mt-8" [attr.aria-labelledby]="section.id + '-title'">
-            <div class="flex items-end justify-between gap-3">
-              <h2
-                [id]="section.id + '-title'"
-                class="text-[25px] font-extrabold tracking-tight text-white"
-              >
-                {{ section.title }}
-              </h2>
-
-              @if (section.cards.length > peoplePreviewLimit) {
-                <button
-                  type="button"
-                  (click)="togglePeople()"
-                  class="pb-1 text-[11px] font-bold text-slate-300 transition hover:text-white"
-                >
-                  {{ peopleExpanded ? 'Réduire' : 'Tout afficher' }}
-                </button>
-              }
-            </div>
-
-            <div
-              class="-mx-4 mt-3 flex gap-3 overflow-x-auto px-4 pb-2 scrollbar-none"
-              role="list"
-              [attr.aria-label]="'Personnes de ' + section.title"
+      <!-- D. Khassidas / Taissir -->
+      @if (libraryFilter !== 'preches' && libraryCards.length > 0) {
+        <section class="mt-8" aria-labelledby="library-section-title">
+          <div class="flex items-end justify-between gap-3">
+            <h2
+              id="library-section-title"
+              class="text-[25px] font-extrabold tracking-tight text-white"
             >
-              @for (person of visiblePersonCards(section.cards); track person.key) {
-                <a
-                  [routerLink]="person.route"
-                  role="listitem"
-                  class="group w-32 shrink-0 snap-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 sm:w-36"
-                  [attr.aria-label]="'Voir la page de ' + person.name"
-                >
+              {{ librarySectionTitle }}
+            </h2>
+
+            <a
+              [routerLink]="libraryFilter === 'taissir' ? '/taissir' : '/khassidas'"
+              class="pb-1 text-[11px] font-bold text-slate-300 transition hover:text-white"
+            >
+              Tout voir
+            </a>
+          </div>
+
+          <div class="mt-3 flex flex-col gap-2.5">
+            @for (card of visibleLibraryCards; track card.key) {
+              <button
+                type="button"
+                (click)="playCard(card)"
+                class="group flex items-center justify-between gap-3 rounded-2xl bg-[#1b1e1d] p-3 text-left transition hover:bg-[#212624] active:scale-[0.99]"
+                [attr.aria-label]="
+                  (isCardPlaying(card) ? 'Mettre en pause ' : 'Lire ') +
+                  card.title +
+                  ' par ' +
+                  card.subtitle
+                "
+                [attr.aria-pressed]="isCardPlaying(card)"
+              >
+                <span class="flex min-w-0 items-center gap-3">
                   <span
-                    class="block aspect-square w-full overflow-hidden rounded-2xl border border-white/5 bg-[#1b1e1d]"
+                    class="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-[#242927] sm:h-16 sm:w-16"
                   >
                     <app-media-artwork
-                      [src]="person.imageUrl"
-                      [alt]="person.name"
-                      [icon]="person.type === 'oustaz' ? 'pi-microphone' : 'pi-user'"
-                      [iconToneClass]="
-                        (person.type === 'oustaz' ? 'text-amber-300' : 'text-emerald-300') +
-                        ' text-3xl'
-                      "
+                      [src]="card.imageUrl"
+                      [alt]="card.title"
+                      icon="pi-book"
+                      fallbackSrc="/logo2.jpg"
+                      iconToneClass="text-emerald-300/60 text-2xl"
                     />
                   </span>
-                  <span class="mt-2 block truncate text-xs font-bold text-white">
-                    {{ person.name }}
+
+                  <span class="flex min-w-0 flex-col">
+                    <span class="truncate text-sm font-bold text-white">
+                      {{ card.title }}
+                    </span>
+                    <span
+                      class="mt-0.5 truncate text-[11px] font-medium uppercase tracking-wide text-slate-400"
+                    >
+                      {{ card.subtitle }}
+                    </span>
+                    @if (card.display?.duration) {
+                      <span
+                        class="mt-0.5 text-[11px] font-semibold tabular-nums text-emerald-300/80"
+                      >
+                        {{ card.display?.duration }}
+                      </span>
+                    }
                   </span>
-                  <span class="mt-0.5 block truncate text-[10px] text-slate-400">
-                    {{ person.subtitle }}
-                  </span>
-                </a>
-              }
-            </div>
-          </section>
-        }
+                </span>
+
+                <span
+                  class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition"
+                  [class]="
+                    isCardPlaying(card)
+                      ? 'border-emerald-400 bg-emerald-400 text-black'
+                      : 'border-[#2f3a37] bg-[#2a302e] text-emerald-300 group-hover:border-emerald-400 group-hover:bg-emerald-400 group-hover:text-black'
+                  "
+                >
+                  <i
+                    class="pi text-sm"
+                    [ngClass]="isCardPlaying(card) ? 'pi-pause' : 'pi-play'"
+                  ></i>
+                </span>
+              </button>
+            }
+          </div>
+        </section>
       }
     }
 

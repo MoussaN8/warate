@@ -1,13 +1,20 @@
 <!-- En-tête (Logo + navigation desktop) -->
 <div class="flex items-center justify-between gap-4 py-2">
   <div class="flex items-center gap-2 shrink-0">
-    <div
-      class="w-8 h-8 rounded-full bg-amber-500/20 flex items-center justify-center text-amber-400 border border-amber-500/30"
-    >
-      <i class="pi pi-moon text-sm"></i>
-    </div>
+    <img src="/logo3-warate.png" alt="Waraté" class="h-10 w-10 object-contain mix-blend-screen" />
     <h1 class="text-2xl font-black tracking-wide text-white italic">Waraté</h1>
   </div>
+
+  <!-- Accès mobile aux téléchargements (la bottom-nav ne les liste pas) -->
+  <a
+    routerLink="/Hors-ligne"
+    routerLinkActive="text-[#45d6b5]"
+    aria-label="Hors-ligne"
+    title="Hors-ligne"
+    class="flex h-9 w-9 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-800/60 hover:text-white md:hidden"
+  >
+    <i class="pi pi-download text-base"></i>
+  </a>
 
   <!-- Navigation desktop : la navigation mobile reste assurée par la bottom-nav -->
   <nav
@@ -20,6 +27,13 @@
       class="px-3 py-1.5 rounded-xl text-[11px] font-semibold text-slate-400 hover:text-white transition"
     >
       Accueil
+    </a>
+    <a
+      routerLink="/preches"
+      routerLinkActive="bg-slate-800/80 text-emerald-400"
+      class="px-3 py-1.5 rounded-xl text-[11px] font-semibold text-slate-400 hover:text-white transition"
+    >
+      Prêches
     </a>
     <a
       routerLink="/khassidas"

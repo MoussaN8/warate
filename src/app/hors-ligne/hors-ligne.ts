@@ -6,13 +6,14 @@ import { Preche } from '../model/preche.model';
 import { StoredTrack } from '../model/stored-track.model';
 import { DownloadService } from '../services/download-service';
 import { BottomNavComponent } from '../components/bottom-nav/bottom-nav';
+import { MediaArtwork } from '../components/media-artwork/media-artwork';
 import { PrechePlayer } from '../audio/preche-player';
 import { LibraryTrackCatalog } from '../audio/library-track-catalog';
 import { LibraryPlayer } from '../audio/library-player';
 
 @Component({
   selector: 'app-hors-ligne',
-  imports: [AsyncPipe, NgClass, BottomNavComponent],
+  imports: [AsyncPipe, NgClass, BottomNavComponent, MediaArtwork],
   templateUrl: './hors-ligne.html',
   styleUrl: './hors-ligne.css',
 })
@@ -54,13 +55,14 @@ export class HorsLigne {
       return;
     }
 
-    const projection = this.libraryCatalog.get(track);
-    if (projection === null) {
-      console.warn(
-        `Aucune projection pour la piste téléchargée ${audioTrackKey(track)} : lecture ignorée.`,
-      );
-      return;
-    }
+    // La projection en mémoire n'existe qu'après une lecture dans la session
+    // courante. Après un rechargement (notamment hors connexion), on la
+    // reconstruit depuis les métadonnées persistées du téléchargement :
+    // titre, récitant, couverture et durée restent ainsi disponibles.
+    const projection = this.libraryCatalog.get(track) ?? {
+      track,
+      display: stored.display ?? {},
+    };
 
     this.libraryPlayer.play(projection);
   }

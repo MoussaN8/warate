@@ -1,21 +1,31 @@
 import { NgClass } from '@angular/common';
 import { ChangeDetectorRef, Component, inject, OnInit } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { BottomNavComponent } from '../components/bottom-nav/bottom-nav';
 import { readLibraryFromRoute } from '../library/library-route';
-import { WorkLibrary } from '../model/audio-track.model';
+import { WorkLibrary, audioTrackKey } from '../model/audio-track.model';
 import { Recitant } from '../model/recitant.model';
 import { Work } from '../model/work.model';
 import { Navbar } from '../navbar/navbar';
-import { LibraryCatalogService } from '../services/library-catalog.service';
+import { LibraryCatalogService, LibraryWorkTrack } from '../services/library-catalog.service';
+import { AudioService } from '../services/audio';
+import { LibraryPlayer } from '../audio/library-player';
+
+type KhassidasTab = 'khassidas' | 'recitants';
+
+export interface RecitantSummary {
+  recitant: Recitant;
+  count: number;
+  cover?: string;
+}
 
 /**
  * Page d'accueil commune aux bibliothèques Khassidas et Taissir.
  *
- * La bibliothèque affichée est fixée par les données de route (`data.library`).
- * La page ne lit que `LibraryCatalogService` : aucune fixture, aucun accès
- * direct à la source locale, aucune lecture audio ni téléchargement.
+ * Khassidas : refonte visuelle dédiée (onglets Khassidas / Récitants & Kourels).
+ * Taissir : conserve la présentation existante.
  */
 @Component({
   selector: 'app-library-home',
@@ -26,39 +36,56 @@ import { LibraryCatalogService } from '../services/library-catalog.service';
 export class LibraryHome implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly catalog = inject(LibraryCatalogService);
-
-  /**
-   * L'application fonctionne sans zone : sans notification explicite, un état
-   * mis à jour après un `await` ne déclencherait aucune détection de changement.
-   */
+  private readonly audio = inject(AudioService);
+  private readonly player = inject(LibraryPlayer);
   private readonly cdr = inject(ChangeDetectorRef);
 
-  /** Bibliothèque configurée par la route. */
   readonly library: WorkLibrary = this.resolveLibrary();
 
   works: Work[] = [];
   recitants: Recitant[] = [];
+  /** Tous les enregistrements (utilisés par la vue Khassidas). */
+  allTracks: LibraryWorkTrack[] = [];
+  recitantSummaries: RecitantSummary[] = [];
 
   isLoading = true;
   errorMessage: string | null = null;
+
+  /** Onglet actif (Khassidas uniquement). */
+  activeTab: KhassidasTab = 'khassidas';
+
+  private readonly currentTrack = toSignal(this.audio.currentTrack$);
+  private readonly isPlaying = toSignal(this.audio.isPlaying$, { initialValue: false });
 
   ngOnInit(): void {
     void this.load();
   }
 
-  /** Charge les œuvres et les récitants, puis déduit les auteurs. */
   async load(): Promise<void> {
     this.isLoading = true;
     this.errorMessage = null;
 
     try {
-      const [works, recitants] = await Promise.all([
-        this.catalog.getWorks(this.library),
-        this.catalog.getRecitants(this.library),
-      ]);
-
-      this.works = [...works];
-      this.recitants = [...recitants];
+      if (this.isKhassidas) {
+        const [works, recitants, all] = await Promise.all([
+          this.catalog.getWorks(this.library),
+          this.catalog.getRecitants(this.library),
+          this.catalog.getAllTracks(this.library),
+        ]);
+        this.works = [...works];
+        this.recitants = [...recitants];
+        this.allTracks = [...all.tracks];
+        this.recitantSummaries = this.buildRecitantSummaries(this.allTracks);
+      } else {
+        const [works, recitants] = await Promise.all([
+          this.catalog.getWorks(this.library),
+          this.catalog.getRecitants(this.library),
+        ]);
+        this.works = [...works];
+        this.recitants = [...recitants];
+        this.allTracks = [];
+        this.recitantSummaries = [];
+      }
       this.isLoading = false;
     } catch (error) {
       const code = (error as { code?: unknown })?.code;
@@ -69,6 +96,8 @@ export class LibraryHome implements OnInit {
       );
       this.works = [];
       this.recitants = [];
+      this.allTracks = [];
+      this.recitantSummaries = [];
       this.errorMessage = 'Impossible de charger cette bibliothèque pour le moment.';
       this.isLoading = false;
     }
@@ -76,9 +105,12 @@ export class LibraryHome implements OnInit {
     this.cdr.markForCheck();
   }
 
-  /** Relance le chargement après une erreur explicite. */
   retryLoad(): void {
     void this.load();
+  }
+
+  setTab(tab: KhassidasTab): void {
+    this.activeTab = tab;
   }
 
   get isKhassidas(): boolean {
@@ -91,8 +123,40 @@ export class LibraryHome implements OnInit {
 
   get libraryDescription(): string {
     return this.isKhassidas
-      ? 'Poèmes, panégyriques et invocations des grandes figures soufies.'
+      ? "Découvrez les khassidas de Cheikh Ahmadou Bamba (Serigne Touba), des œuvres poétiques et spirituelles empreintes d'amour pour le Prophète Mouhammad ﷺ, de dévotion envers Allah et d'enseignements pour l'élévation de l'âme."
       : 'Commentaires, tafsir et récitations pour approfondir la compréhension.';
+  }
+
+  play(entry: LibraryWorkTrack): void {
+    this.player.play(entry);
+  }
+
+  isCurrent(entry: LibraryWorkTrack): boolean {
+    const current = this.currentTrack();
+    return current != null && audioTrackKey(current) === audioTrackKey(entry.track);
+  }
+
+  isPlayingEntry(entry: LibraryWorkTrack): boolean {
+    return this.isPlaying() && this.isCurrent(entry);
+  }
+
+  private buildRecitantSummaries(tracks: readonly LibraryWorkTrack[]): RecitantSummary[] {
+    const map = new Map<string, RecitantSummary>();
+    for (const t of tracks) {
+      const id = t.recitant.id;
+      const existing = map.get(id);
+      if (existing) {
+        existing.count += 1;
+        if (!existing.cover && t.track.imageUrl) existing.cover = t.track.imageUrl;
+      } else {
+        map.set(id, {
+          recitant: t.recitant,
+          count: 1,
+          cover: t.track.imageUrl,
+        });
+      }
+    }
+    return [...map.values()];
   }
 
   private resolveLibrary(): WorkLibrary {

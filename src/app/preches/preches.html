@@ -1,0 +1,272 @@
+<div class="preches-page min-h-screen">
+  <div class="mx-auto max-w-3xl px-6 pb-44 pt-4 md:pb-32">
+    <app-navbar></app-navbar>
+
+    <header class="pt-6 sm:pt-8">
+      <p class="preches-eyebrow">Bibliothèque</p>
+      <h1
+        class="mt-2 font-editorial text-[36px] font-semibold leading-none text-[#e5e8e5] sm:text-[42px]"
+      >
+        Prêches
+      </h1>
+      <p class="mt-3 max-w-xl text-sm leading-6 text-[#aeb9b4]">
+        Retrouvez les oustaz et leurs playlists de prêches, puis écoutez chaque intervention.
+      </p>
+    </header>
+
+    @if (status === 'loading') {
+      <div class="mt-16 flex flex-col items-center justify-center text-[#aeb9b4]">
+        <i class="pi pi-spin pi-spinner mb-3 text-xl text-[#91d5c8]"></i>
+        <span class="text-xs">Chargement des prêches…</span>
+      </div>
+    } @else if (status === 'error') {
+      <div
+        class="mt-10 flex flex-col items-center justify-center rounded-[26px] border border-[#91d5c8]/10 bg-[#171e1b] px-4 py-16 text-center"
+      >
+        <i class="pi pi-exclamation-triangle mb-3 text-2xl text-[#aeb9b4]"></i>
+        <h2 class="font-editorial text-2xl text-[#e5e8e5]">Prêches indisponibles</h2>
+        <p class="mt-1 max-w-xs text-[11px] leading-relaxed text-[#aeb9b4]">
+          {{ errorMessage }}
+        </p>
+        <button
+          type="button"
+          (click)="load()"
+          class="mt-5 rounded-full bg-[#91d5c8] px-5 py-2 text-xs font-bold text-[#0d1411] transition hover:bg-[#ace3d8]"
+        >
+          Réessayer
+        </button>
+      </div>
+    } @else {
+      <!-- Section Oustaz -->
+      <section class="mt-8 sm:mt-10" aria-labelledby="oustazs-title">
+        <div class="flex items-center justify-between gap-4">
+          <h2 id="oustazs-title" class="section-title">Oustaz</h2>
+
+          @if (hasMoreOustazs) {
+            <button
+              type="button"
+              class="see-all"
+              (click)="toggleOustazs()"
+              [attr.aria-expanded]="showAllOustaz"
+            >
+              {{ showAllOustaz ? 'Voir moins' : 'Tout voir' }}
+            </button>
+          }
+        </div>
+
+        @if (oustazs.length === 0) {
+          <div
+            class="mt-5 flex flex-col items-center justify-center rounded-[26px] border border-[#91d5c8]/10 bg-[#171e1b] px-4 py-14 text-center"
+          >
+            <i class="pi pi-user mb-3 text-2xl text-[#5f6d69]"></i>
+            <h3 class="text-sm font-semibold text-[#e5e8e5]">Aucun oustaz disponible</h3>
+            <p class="mt-1 text-[11px] text-[#aeb9b4]">
+              Les oustaz apparaîtront ici dès que des prêches seront disponibles.
+            </p>
+          </div>
+        } @else {
+          <div class="mt-5 grid grid-cols-2 gap-5 sm:mt-6 sm:gap-6">
+            @for (oustaz of visibleOustazs; track oustaz.name) {
+              <a
+                [routerLink]="['/', 'preches', 'oustaz', oustaz.name]"
+                class="oustaz-card px-3 py-6 text-center"
+                [attr.aria-label]="'Voir les prêches de ' + oustaz.name"
+              >
+                <span class="oustaz-avatar" aria-hidden="true">
+                  @if (oustaz.imageUrl && !failedAvatars.has(oustaz.name)) {
+                    <img
+                      [src]="oustaz.imageUrl"
+                      [alt]="oustaz.name"
+                      loading="lazy"
+                      (error)="onAvatarError(oustaz.name)"
+                    />
+                  } @else {
+                    <span class="flex items-center justify-center text-[#b9ebe1]">
+                      <svg lucideUserRound [size]="52" [strokeWidth]="1.5"></svg>
+                      <svg lucideAudioLines class="-ml-1" [size]="26" [strokeWidth]="1.8"></svg>
+                    </span>
+                  }
+                </span>
+
+                <span class="oustaz-name mt-5">{{ oustaz.name }}</span>
+                <span class="oustaz-stats mt-2">{{ audioLabel(oustaz.count) }}</span>
+              </a>
+            }
+          </div>
+        }
+      </section>
+
+      <!-- Section Leurs playlists -->
+      <section class="mt-12 sm:mt-16" aria-labelledby="playlists-title">
+        <div class="flex items-center justify-between gap-4">
+          <h2 id="playlists-title" class="section-title">Leurs playlists</h2>
+
+          @if (hasMorePlaylists) {
+            <button
+              type="button"
+              class="see-all"
+              (click)="togglePlaylists()"
+              [attr.aria-expanded]="showAllPlaylists"
+            >
+              {{ showAllPlaylists ? 'Voir moins' : 'Tout voir' }}
+            </button>
+          }
+        </div>
+
+        @if (playlists.length === 0) {
+          <div
+            class="mt-5 flex flex-col items-center justify-center rounded-[26px] border border-[#91d5c8]/10 bg-[#171e1b] px-4 py-14 text-center"
+          >
+            <i class="pi pi-list mb-3 text-2xl text-[#5f6d69]"></i>
+            <h3 class="text-sm font-semibold text-[#e5e8e5]">Aucune playlist disponible</h3>
+            <p class="mt-1 text-[11px] text-[#aeb9b4]">
+              Les playlists apparaîtront ici dès que des prêches seront disponibles.
+            </p>
+          </div>
+        } @else {
+          <div class="mt-5 flex flex-col gap-3.5 sm:mt-6 sm:gap-4">
+            @for (playlist of visiblePlaylists; track playlist.key; let index = $index) {
+              <article class="playlist-card" [class.playlist-card--featured]="index === 0">
+                <div class="playlist-cover">
+                  <app-media-artwork
+                    [src]="playlist.imageUrl"
+                    alt=""
+                    icon="pi-microphone"
+                    fallbackSrc="/logo2.jpg"
+                    iconToneClass="text-[#d6b66f]/70 text-2xl"
+                  />
+                </div>
+
+                <div class="min-w-0 flex-1">
+                  <h3 class="playlist-title">{{ playlist.title }}</h3>
+                  <p class="playlist-author">{{ playlist.oustaz }}</p>
+                  <p class="playlist-stats">
+                    <span class="whitespace-nowrap">{{ precheLabel(playlist.count) }}</span>
+                    @if (playlist.durationLabel) {
+                      <span class="playlist-stat-sep" aria-hidden="true">·</span>
+                      <span class="whitespace-nowrap">{{ playlist.durationLabel }}</span>
+                    }
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  class="playlist-play"
+                  [class.playlist-play--featured]="index === 0"
+                  [class.playlist-play--active]="isPlaylistPlaying(playlist)"
+                  (click)="togglePlaylist(playlist)"
+                  [attr.aria-label]="
+                    (isPlaylistPlaying(playlist) ? 'Mettre en pause ' : 'Lire ') +
+                    playlist.title +
+                    ' par ' +
+                    playlist.oustaz
+                  "
+                  [attr.aria-pressed]="isPlaylistPlaying(playlist)"
+                >
+                  @if (isPlaylistPlaying(playlist)) {
+                    <svg lucidePause [size]="24" [strokeWidth]="2.2"></svg>
+                  } @else {
+                    <svg lucidePlay [size]="24" [strokeWidth]="2.2"></svg>
+                  }
+                </button>
+              </article>
+            }
+          </div>
+        }
+      </section>
+
+      <!-- Liste complète : conserve l'accès individuel à chaque prêche. -->
+      <section class="mt-12 sm:mt-16" aria-labelledby="all-preches-title">
+        <div class="flex items-end justify-between gap-4">
+          <div>
+            <h2 id="all-preches-title" class="font-editorial text-2xl text-[#e5e8e5]">
+              Tous les prêches
+            </h2>
+            <p class="mt-1 text-[11px] text-[#aeb9b4]">
+              Chaque intervention, disponible à l’écoute.
+            </p>
+          </div>
+
+          @if (preches.length > 0) {
+            <span class="preches-count">{{ preches.length }}</span>
+          }
+        </div>
+
+        @if (preches.length === 0) {
+          <div
+            class="mt-5 flex flex-col items-center justify-center rounded-[26px] border border-[#91d5c8]/10 bg-[#171e1b] px-4 py-14 text-center"
+          >
+            <i class="pi pi-microphone mb-3 text-2xl text-[#5f6d69]"></i>
+            <h3 class="text-sm font-semibold text-[#e5e8e5]">Aucun prêche disponible</h3>
+            <p class="mt-1 text-[11px] text-[#aeb9b4]">
+              Les prêches apparaîtront ici dès qu'ils seront disponibles.
+            </p>
+          </div>
+        } @else {
+          <div class="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            @for (preche of preches; track preche.id) {
+              <article
+                class="group flex items-center gap-3.5 rounded-[22px] border p-3.5 transition"
+                [ngClass]="
+                  isCurrent(preche)
+                    ? 'border-[#91d5c8]/40 bg-[#1b2622]'
+                    : 'border-[#91d5c8]/10 bg-[#171e1b] hover:border-[#91d5c8]/25'
+                "
+              >
+                <span class="h-16 w-16 shrink-0 overflow-hidden rounded-2xl bg-[#22302c]">
+                  <app-media-artwork
+                    [src]="preche.imageUrl"
+                    [alt]="preche.titre"
+                    icon="pi-microphone"
+                    fallbackSrc="/logo2.jpg"
+                    iconToneClass="text-[#d6b66f]/70 text-2xl"
+                  />
+                </span>
+
+                <div class="min-w-0 flex-1">
+                  <h3 class="truncate text-sm font-bold text-[#e5e8e5]">
+                    {{ preche.titre || preche.theme }}
+                  </h3>
+                  <p class="mt-0.5 truncate text-[11px] text-[#aeb9b4]">
+                    {{ preche.oustaz }}
+                  </p>
+                  <div class="mt-1.5 flex flex-wrap items-center gap-2">
+                    @if (preche.theme) {
+                      <span class="preche-theme">{{ preche.theme }}</span>
+                    }
+                    @if (preche.duree) {
+                      <span class="preche-duration">
+                        <i class="pi pi-clock text-[8px]"></i>
+                        {{ preche.duree }}
+                      </span>
+                    }
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition"
+                  [ngClass]="
+                    isPlayingPreche(preche)
+                      ? 'border-[#91d5c8] bg-[#91d5c8] text-[#0d1411]'
+                      : 'border-[#91d5c8]/15 bg-[#22302c] text-[#91d5c8] hover:border-[#91d5c8]/60 hover:bg-[#91d5c8] hover:text-[#0d1411]'
+                  "
+                  (click)="play(preche)"
+                  [attr.aria-label]="
+                    (isPlayingPreche(preche) ? 'Mettre en pause ' : 'Lire ') +
+                    (preche.titre || preche.theme)
+                  "
+                  [attr.aria-pressed]="isPlayingPreche(preche)"
+                >
+                  <i class="pi" [ngClass]="isPlayingPreche(preche) ? 'pi-pause' : 'pi-play'"></i>
+                </button>
+              </article>
+            }
+          </div>
+        }
+      </section>
+    }
+  </div>
+
+  <app-bottom-nav></app-bottom-nav>
+</div>

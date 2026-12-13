@@ -1,0 +1,360 @@
+:host {
+  display: block;
+}
+
+/* Direction artistique de la page Prêches. */
+.preches-page {
+  background: #0d1411;
+  color: #e5e8e5;
+  font-family:
+    'Avenir Next',
+    'Segoe UI',
+    system-ui,
+    -apple-system,
+    sans-serif;
+}
+
+.font-editorial {
+  font-family:
+    'Iowan Old Style', 'Palatino Linotype', 'Palatino', 'Book Antiqua', 'Garamond', Georgia, serif;
+  letter-spacing: -0.02em;
+}
+
+.preches-eyebrow {
+  color: #d6b66f;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+}
+
+.section-title {
+  color: #e5e8e5;
+  font-family:
+    'Iowan Old Style', 'Palatino Linotype', 'Palatino', 'Book Antiqua', 'Garamond', Georgia, serif;
+  font-size: clamp(30px, 8vw, 34px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.see-all {
+  color: #91d5c8;
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 600;
+  text-underline-offset: 4px;
+  transition:
+    color 150ms ease,
+    opacity 150ms ease;
+}
+
+.see-all:hover {
+  color: #b9ebe1;
+  text-decoration: underline;
+}
+
+.see-all:focus-visible {
+  border-radius: 6px;
+  outline: 2px solid #91d5c8;
+  outline-offset: 4px;
+}
+
+/* --------------------------------------------------------------------------
+   Cartes Oustaz
+   -------------------------------------------------------------------------- */
+.oustaz-card {
+  align-items: center;
+  background: #171e1b;
+  border: 1px solid rgb(145 213 200 / 8%);
+  border-radius: 26px;
+  box-shadow: 0 18px 40px rgb(0 0 0 / 18%);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 258px;
+  text-decoration: none;
+  transition:
+    background-color 200ms ease,
+    border-color 200ms ease,
+    transform 200ms ease;
+}
+
+.oustaz-card:hover {
+  background: #1a221f;
+  border-color: rgb(145 213 200 / 30%);
+  transform: translateY(-2px);
+}
+
+.oustaz-card:focus-visible {
+  outline: 2px solid #91d5c8;
+  outline-offset: 3px;
+}
+
+.oustaz-avatar {
+  align-items: center;
+  background: #00594f;
+  border: 1px solid rgb(145 213 200 / 20%);
+  border-radius: 9999px;
+  box-shadow:
+    inset 0 0 0 6px rgb(13 20 17 / 25%),
+    0 12px 30px rgb(0 0 0 / 35%);
+  color: #b9ebe1;
+  display: flex;
+  flex-shrink: 0;
+  height: clamp(92px, 32vw, 126px);
+  justify-content: center;
+  overflow: hidden;
+  width: clamp(92px, 32vw, 126px);
+}
+
+.oustaz-avatar img {
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
+}
+
+.oustaz-name {
+  color: #e5e8e5;
+  font-size: clamp(18px, 5.2vw, 22px);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.oustaz-stats {
+  align-items: center;
+  color: #aeb9b4;
+  display: flex;
+  flex-wrap: wrap;
+  font-family: 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 12px;
+  gap: 2px 6px;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  line-height: 1.45;
+}
+
+/* --------------------------------------------------------------------------
+   Cartes playlist
+   -------------------------------------------------------------------------- */
+.playlist-card {
+  align-items: center;
+  background: #171e1b;
+  border: 1px solid rgb(145 213 200 / 8%);
+  border-radius: 26px;
+  box-shadow: 0 18px 40px rgb(0 0 0 / 18%);
+  display: flex;
+  gap: 12px;
+  min-height: 142px;
+  padding: 14px;
+  transition:
+    background-color 200ms ease,
+    border-color 200ms ease;
+}
+
+.playlist-card:hover {
+  background: #1a221f;
+  border-color: rgb(145 213 200 / 18%);
+}
+
+.playlist-cover {
+  background: #22302c;
+  border-radius: 16px;
+  flex-shrink: 0;
+  height: clamp(86px, 24vw, 100px);
+  overflow: hidden;
+  width: clamp(86px, 24vw, 100px);
+}
+
+.playlist-title {
+  color: #e5e8e5;
+  font-size: clamp(18px, 5vw, 22px);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.playlist-title::first-letter {
+  text-transform: uppercase;
+}
+
+.playlist-author {
+  color: #aeb9b4;
+  display: -webkit-box;
+  font-size: clamp(14px, 4vw, 18px);
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  line-height: 1.3;
+  margin-top: 4px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+}
+
+.playlist-stats {
+  align-items: baseline;
+  color: #91d5c8;
+  display: flex;
+  flex-wrap: wrap;
+  font-family: 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  gap: 0 4px;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  margin-top: 6px;
+}
+
+.playlist-stat-sep {
+  color: #91d5c8;
+}
+
+.playlist-play {
+  align-items: center;
+  background: #22302c;
+  border: 1px solid rgb(145 213 200 / 12%);
+  border-radius: 9999px;
+  color: #91d5c8;
+  display: flex;
+  flex-shrink: 0;
+  height: clamp(54px, 16.5vw, 64px);
+  justify-content: center;
+  transition:
+    background-color 180ms ease,
+    color 180ms ease,
+    transform 180ms ease;
+  width: clamp(54px, 16.5vw, 64px);
+}
+
+.playlist-play svg {
+  fill: currentcolor;
+}
+
+.playlist-play:hover {
+  background: #2a3a36;
+  transform: scale(1.04);
+}
+
+.playlist-play:focus-visible {
+  outline: 2px solid #91d5c8;
+  outline-offset: 3px;
+}
+
+.playlist-play--featured,
+.playlist-play--active {
+  background: #91d5c8;
+  border-color: #91d5c8;
+  color: #0d1411;
+}
+
+.playlist-play--featured:hover,
+.playlist-play--active:hover {
+  background: #ace3d8;
+}
+
+/* --------------------------------------------------------------------------
+   Liste complète des prêches
+   -------------------------------------------------------------------------- */
+.preches-count {
+  background: #171e1b;
+  border: 1px solid rgb(145 213 200 / 10%);
+  border-radius: 9999px;
+  color: #aeb9b4;
+  font-family: 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  padding: 4px 12px;
+}
+
+.preche-theme {
+  background: rgb(145 213 200 / 10%);
+  border: 1px solid rgb(145 213 200 / 25%);
+  border-radius: 9999px;
+  color: #91d5c8;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 2px 8px;
+  text-transform: uppercase;
+}
+
+.preche-duration {
+  align-items: center;
+  color: #d6b66f;
+  display: inline-flex;
+  font-family: 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  gap: 4px;
+  font-weight: 600;
+}
+
+@media (max-width: 380px) {
+  .playlist-card {
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .playlist-cover {
+    border-radius: 14px;
+    height: 72px;
+    width: 72px;
+  }
+
+  .playlist-play {
+    height: 50px;
+    width: 50px;
+  }
+
+  .playlist-title {
+    font-size: 17px;
+  }
+
+  .playlist-author {
+    -webkit-line-clamp: 3;
+    font-size: 12.5px;
+    line-clamp: 3;
+  }
+
+  .playlist-stats {
+    align-items: flex-start;
+    flex-direction: column;
+    font-size: 11px;
+    gap: 1px;
+  }
+
+  .playlist-stat-sep {
+    display: none;
+  }
+
+  .oustaz-card {
+    min-height: 238px;
+  }
+}
+
+@media (min-width: 640px) {
+  .playlist-card {
+    gap: 18px;
+    padding: 20px;
+  }
+
+  .playlist-cover {
+    height: 100px;
+    width: 100px;
+  }
+
+  .playlist-play {
+    height: 64px;
+    width: 64px;
+  }
+
+  .playlist-stats {
+    font-size: 17px;
+  }
+}

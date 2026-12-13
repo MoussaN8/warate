@@ -1,66 +1,65 @@
 <nav
-  class="fixed bottom-0 left-0 right-0 bg-slate-900/95 backdrop-blur-md border-t border-slate-800 z-50 px-2 py-2 md:hidden"
+  aria-label="Navigation mobile"
+  class="fixed bottom-0 left-0 right-0 z-50 grid grid-cols-5 gap-1 border-t border-[#243331] bg-[#0b1210]/95 px-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2 backdrop-blur-md md:hidden"
 >
-  <div class="flex justify-around items-center max-w-md mx-auto gap-1">
-    <!-- Accueil -->
-    <a
-      routerLink="/Accueil"
-      routerLinkActive="active"
-      #rlaAccueil="routerLinkActive"
-      [routerLinkActiveOptions]="{ exact: true }"
-      [ngClass]="rlaAccueil.isActive ? 'text-emerald-400' : 'text-slate-400'"
-      class="flex flex-1 min-w-0 flex-col items-center gap-1 transition no-underline"
-    >
-      <i class="pi pi-home text-lg"></i>
-      <span class="text-[10px] font-medium truncate">Accueil</span>
-    </a>
+  <!-- Accueil -->
+  <a
+    routerLink="/Accueil"
+    routerLinkActive="active"
+    #rlaAccueil="routerLinkActive"
+    [routerLinkActiveOptions]="{ exact: true }"
+    [ngClass]="rlaAccueil.isActive ? 'text-[#45d6b5]' : 'text-[#8b9a95]'"
+    class="flex min-w-0 flex-col items-center gap-1 py-0.5 no-underline transition"
+  >
+    <i class="pi pi-home text-lg"></i>
+    <span class="truncate text-[10px] font-medium">Accueil</span>
+  </a>
 
-    <!-- Khassidas -->
-    <a
-      routerLink="/khassidas"
-      routerLinkActive="active"
-      #rlaKhassidas="routerLinkActive"
-      [ngClass]="rlaKhassidas.isActive ? 'text-emerald-400' : 'text-slate-400'"
-      class="flex flex-1 min-w-0 flex-col items-center gap-1 transition no-underline"
-    >
-      <i class="pi pi-book text-lg"></i>
-      <span class="text-[10px] font-medium truncate">Khassidas</span>
-    </a>
+  <!-- Prêches -->
+  <a
+    routerLink="/preches"
+    routerLinkActive="active"
+    #rlaPreches="routerLinkActive"
+    [ngClass]="rlaPreches.isActive ? 'text-[#45d6b5]' : 'text-[#8b9a95]'"
+    class="flex min-w-0 flex-col items-center gap-1 py-0.5 no-underline transition"
+  >
+    <i class="pi pi-microphone text-lg"></i>
+    <span class="truncate text-[10px] font-medium">Prêches</span>
+  </a>
 
-    <!-- Taissir -->
-    <a
-      routerLink="/taissir"
-      routerLinkActive="active"
-      #rlaTaissir="routerLinkActive"
-      [ngClass]="rlaTaissir.isActive ? 'text-amber-400' : 'text-slate-400'"
-      class="flex flex-1 min-w-0 flex-col items-center gap-1 transition no-underline"
-    >
-      <i class="pi pi-headphones text-lg"></i>
-      <span class="text-[10px] font-medium truncate">Taissir</span>
-    </a>
+  <!-- Khassidas -->
+  <a
+    routerLink="/khassidas"
+    routerLinkActive="active"
+    #rlaKhassidas="routerLinkActive"
+    [ngClass]="rlaKhassidas.isActive ? 'text-[#45d6b5]' : 'text-[#8b9a95]'"
+    class="flex min-w-0 flex-col items-center gap-1 py-0.5 no-underline transition"
+  >
+    <i class="pi pi-book text-lg"></i>
+    <span class="truncate text-[10px] font-medium">Khassidas</span>
+  </a>
 
-    <!-- Favoris -->
-    <a
-      routerLink="/Favoris"
-      routerLinkActive="active"
-      #rlaFavoris="routerLinkActive"
-      [ngClass]="rlaFavoris.isActive ? 'text-emerald-400' : 'text-slate-400'"
-      class="flex flex-1 min-w-0 flex-col items-center gap-1 transition no-underline"
-    >
-      <i class="pi pi-heart text-lg"></i>
-      <span class="text-[10px] font-medium truncate">Favoris</span>
-    </a>
+  <!-- Taissir -->
+  <a
+    routerLink="/taissir"
+    routerLinkActive="active"
+    #rlaTaissir="routerLinkActive"
+    [ngClass]="rlaTaissir.isActive ? 'text-[#45d6b5]' : 'text-[#8b9a95]'"
+    class="flex min-w-0 flex-col items-center gap-1 py-0.5 no-underline transition"
+  >
+    <i class="pi pi-headphones text-lg"></i>
+    <span class="truncate text-[10px] font-medium">Taissir</span>
+  </a>
 
-    <!-- Hors-ligne -->
-    <a
-      routerLink="/Hors-ligne"
-      routerLinkActive="active"
-      #rlaHorsLigne="routerLinkActive"
-      [ngClass]="rlaHorsLigne.isActive ? 'text-emerald-400' : 'text-slate-400'"
-      class="flex flex-1 min-w-0 flex-col items-center gap-1 transition relative no-underline"
-    >
-      <i class="pi pi-download text-lg"></i>
-      <span class="text-[10px] font-medium truncate">Hors-ligne</span>
-    </a>
-  </div>
+  <!-- Favoris -->
+  <a
+    routerLink="/Favoris"
+    routerLinkActive="active"
+    #rlaFavoris="routerLinkActive"
+    [ngClass]="rlaFavoris.isActive ? 'text-[#45d6b5]' : 'text-[#8b9a95]'"
+    class="flex min-w-0 flex-col items-center gap-1 py-0.5 no-underline transition"
+  >
+    <i class="pi pi-heart text-lg"></i>
+    <span class="truncate text-[10px] font-medium">Favoris</span>
+  </a>
 </nav>

@@ -29,13 +29,27 @@ describe('Navbar', () => {
     expect(compiled.querySelector('h1')?.textContent).toContain('Waraté');
   });
 
-  it('should expose the desktop navigation, including both libraries', () => {
+  it('should render the Warate logo image', () => {
+    const logo = (fixture.nativeElement as HTMLElement).querySelector('img');
+
+    expect(logo?.getAttribute('src')).toBe('/logo3-warate.png');
+    expect(logo?.getAttribute('alt')).toBe('Waraté');
+  });
+
+  it('should expose the desktop navigation, including every library', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     const hrefs = Array.from(compiled.querySelectorAll('nav a')).map((link) =>
       link.getAttribute('href'),
     );
 
-    expect(hrefs).toEqual(['/Accueil', '/khassidas', '/taissir', '/Favoris', '/Hors-ligne']);
+    expect(hrefs).toEqual([
+      '/Accueil',
+      '/preches',
+      '/khassidas',
+      '/taissir',
+      '/Favoris',
+      '/Hors-ligne',
+    ]);
   });
 
   it('should not render a profile control (no authentication is available)', () => {
