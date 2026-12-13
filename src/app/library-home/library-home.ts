@@ -4,6 +4,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { BottomNavComponent } from '../components/bottom-nav/bottom-nav';
+import { ContactSection } from '../contact/contact-section';
 import { readLibraryFromRoute } from '../library/library-route';
 import { WorkLibrary, audioTrackKey } from '../model/audio-track.model';
 import { Recitant } from '../model/recitant.model';
@@ -31,7 +32,7 @@ export interface RecitantSummary {
  */
 @Component({
   selector: 'app-library-home',
-  imports: [NgClass, RouterLink, Navbar, BottomNavComponent],
+  imports: [NgClass, RouterLink, Navbar, BottomNavComponent, ContactSection],
   templateUrl: './library-home.html',
   styleUrl: './library-home.css',
 })

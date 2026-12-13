@@ -8,6 +8,7 @@ import { toAudioTrack } from '../audio/adapters/preche.adapter';
 import { LibraryPlayer } from '../audio/library-player';
 import { PrechePlayer } from '../audio/preche-player';
 import { BottomNavComponent } from '../components/bottom-nav/bottom-nav';
+import { ContactSection } from '../contact/contact-section';
 import { MediaArtwork } from '../components/media-artwork/media-artwork';
 import { Navbar } from '../navbar/navbar';
 import { AudioLibrary, AudioTrack, WorkLibrary, audioTrackKey } from '../model/audio-track.model';
@@ -89,7 +90,15 @@ const PRECHES_PREVIEW_LIMIT = 6;
  */
 @Component({
   selector: 'app-home',
-  imports: [NgClass, RouterLink, FormsModule, Navbar, BottomNavComponent, MediaArtwork],
+  imports: [
+    NgClass,
+    RouterLink,
+    FormsModule,
+    Navbar,
+    BottomNavComponent,
+    MediaArtwork,
+    ContactSection,
+  ],
   templateUrl: './home.html',
   styleUrl: './home.css',
 })
