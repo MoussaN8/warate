@@ -99,7 +99,10 @@
               {{ libraryLabel(download.track.library) }}
             </span>
             <h4 class="text-xs font-semibold text-white truncate">{{ download.track.titre }}</h4>
-            <p class="text-[11px] text-slate-400 truncate mt-0.5">
+            <p
+              class="text-[11px] text-slate-400 truncate mt-0.5"
+              [class.uppercase]="download.track.library !== 'preches'"
+            >
               {{ download.display?.author ?? download.track.interprete }}
             </p>
             @if (download.display?.duration) {

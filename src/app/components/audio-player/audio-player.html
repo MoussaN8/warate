@@ -111,14 +111,20 @@
               <h2 class="text-2xl font-extrabold leading-tight text-[#f1eeea] md:text-3xl">
                 {{ current.titre }}
               </h2>
-              <p class="mt-2 text-sm text-[#b9c7b8]">
+              <p
+                class="mt-2 text-sm text-[#b9c7b8]"
+                [class.uppercase]="current.library !== 'preches'"
+              >
                 {{ recitantLabel() }}
                 @if (versionLabel()) {
                   <span> · {{ versionLabel() }}</span>
                 }
               </p>
               @if (authorLabel()) {
-                <p class="mt-1 text-sm font-medium text-[#42DB75]">
+                <p
+                  class="mt-1 text-sm font-medium text-[#42DB75]"
+                  [class.uppercase]="current.library !== 'preches'"
+                >
                   {{ authorLabel() }}
                 </p>
               }
