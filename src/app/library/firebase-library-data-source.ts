@@ -7,7 +7,11 @@ import { LibraryAudioRecord, LibraryCategory } from '../model/library-audio.mode
 import type { LibraryDataSource } from './library-data-source';
 import { formatLibraryDuration } from './library-duration';
 
-export const LIBRARY_COLLECTION = 'khassida';
+/** Collection Firestore propre à chaque bibliothèque. */
+export const LIBRARY_COLLECTIONS: Record<WorkLibrary, string> = {
+  khassidas: 'khassida',
+  taissir: 'taissir',
+};
 
 interface LibraryAudioDoc {
   audioUrl?: unknown;
@@ -72,7 +76,8 @@ export class FirebaseLibraryDataSource implements LibraryDataSource {
 
   async getRecordings(library: WorkLibrary): Promise<readonly LibraryAudioRecord[]> {
     const category = toCategory(library);
-    const ref = collection(this.firestore, LIBRARY_COLLECTION);
+    const collectionName = LIBRARY_COLLECTIONS[library];
+    const ref = collection(this.firestore, collectionName);
 
     try {
       const snapshot = await getDocs(query(ref, where('category', '==', category)));
@@ -88,7 +93,7 @@ export class FirebaseLibraryDataSource implements LibraryDataSource {
     } catch (error) {
       const code = (error as { code?: unknown })?.code;
       console.error(
-        `Erreur Firestore lors de la lecture de "${LIBRARY_COLLECTION}" (category=${category})` +
+        `Erreur Firestore lors de la lecture de "${collectionName}" (category=${category})` +
           (typeof code === 'string' ? ` [${code}]` : '') +
           ' :',
         error,

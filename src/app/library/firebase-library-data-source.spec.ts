@@ -1,7 +1,14 @@
-import { mapLibraryAudioDoc } from './firebase-library-data-source';
+import { LIBRARY_COLLECTIONS, mapLibraryAudioDoc } from './firebase-library-data-source';
 import { formatLibraryDuration, parseLibraryDurationSeconds } from './library-duration';
 
 describe('firebase-library-data-source (LibraryAudio)', () => {
+  it('reads each library from its own Firestore collection', () => {
+    expect(LIBRARY_COLLECTIONS).toEqual({
+      khassidas: 'khassida',
+      taissir: 'taissir',
+    });
+  });
+
   it('formats and parses duration MM:SS,mmm', () => {
     expect(formatLibraryDuration('11:28,222')).toBe('11:28');
     expect(parseLibraryDurationSeconds('11:28,222')).toBeCloseTo(688.222, 3);
