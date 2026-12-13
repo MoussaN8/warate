@@ -1,1 +1,9 @@
-/* La page de bibliothèque s'appuie sur les utilitaires Tailwind existants. */
+.kh-page {
+  background: #0f1a17;
+  color: #e8ecea;
+}
+
+.kh-page .font-serif {
+  font-family:
+    'Iowan Old Style', 'Palatino Nova', 'Palatino', 'Book Antiqua', 'Garamond', Georgia, serif;
+}

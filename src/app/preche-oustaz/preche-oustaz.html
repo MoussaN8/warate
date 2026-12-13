@@ -3,17 +3,19 @@
     <app-navbar></app-navbar>
 
     <a
-      routerLink="/Accueil"
+      routerLink="/preches"
       class="mt-4 inline-flex items-center gap-2 rounded-full border border-white/5 bg-[#171a19] px-4 py-2 text-[11px] font-semibold text-slate-300 transition hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
     >
       <i class="pi pi-arrow-left text-[10px]"></i>
-      Retour à l’accueil
+      Retour aux prêches
     </a>
 
     @if (status === 'loading') {
       <div class="mt-4 overflow-hidden rounded-3xl bg-[#171a19] p-5 sm:p-7">
         <div class="flex items-center gap-4 sm:gap-6">
-          <div class="h-24 w-24 shrink-0 animate-pulse rounded-2xl bg-[#262b29] sm:h-36 sm:w-36"></div>
+          <div
+            class="h-24 w-24 shrink-0 animate-pulse rounded-2xl bg-[#262b29] sm:h-36 sm:w-36"
+          ></div>
           <div class="flex-1 space-y-3">
             <div class="h-2.5 w-24 animate-pulse rounded-full bg-[#2c3230]"></div>
             <div class="h-6 w-3/4 animate-pulse rounded-full bg-[#2c3230]"></div>
@@ -47,10 +49,10 @@
           Aucun prêche n’est disponible pour cet oustaz.
         </p>
         <a
-          routerLink="/Accueil"
+          routerLink="/preches"
           class="mt-4 rounded-full border border-white/10 bg-[#171a19] px-5 py-2 text-xs font-semibold text-slate-300 transition hover:text-white"
         >
-          Retour à l’accueil
+          Retour aux prêches
         </a>
       </div>
     } @else if (status === 'error') {
@@ -107,8 +109,8 @@
               Toutes les interventions de {{ oustazName }}, réunies au même endroit.
             </p>
             <p class="mt-2 text-[11px] font-medium text-slate-400">
-              {{ episodeCount }} épisode{{ episodeCount === 1 ? '' : 's' }} · {{ themeCount }}
-              thème{{ themeCount === 1 ? '' : 's' }}
+              {{ episodeCount }} épisode{{ episodeCount === 1 ? '' : 's' }} ·
+              {{ themeCount }} thème{{ themeCount === 1 ? '' : 's' }}
             </p>
 
             <button
@@ -119,9 +121,7 @@
             >
               <i
                 class="pi text-xs"
-                [ngClass]="
-                  preches[0] && isCurrentPlaying(preches[0]) ? 'pi-pause' : 'pi-play'
-                "
+                [ngClass]="preches[0] && isCurrentPlaying(preches[0]) ? 'pi-pause' : 'pi-play'"
               ></i>
               Écouter
             </button>
@@ -176,9 +176,7 @@
                   <span
                     class="absolute inset-0 flex items-center justify-center bg-slate-950/45 transition-opacity"
                     [ngClass]="
-                      isCurrentPlaying(preche)
-                        ? 'opacity-100'
-                        : 'opacity-0 group-hover:opacity-100'
+                      isCurrentPlaying(preche) ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
                     "
                   >
                     <i

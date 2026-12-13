@@ -103,6 +103,21 @@ describe('PrecheOustaz', () => {
     TestBed.resetTestingModule();
   });
 
+  it('should link back to the preches list instead of the home page', async () => {
+    await configure();
+    const links = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>('a'),
+    ).filter((link) => link.textContent?.includes('Retour aux prêches'));
+
+    expect(links.length).toBeGreaterThan(0);
+    expect(links.every((link) => link.getAttribute('href') === '/preches')).toBe(true);
+    expect(
+      Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('a'))
+        .filter((link) => link.textContent?.includes('Retour'))
+        .some((link) => link.getAttribute('href') === '/Accueil'),
+    ).toBe(false);
+  });
+
   it('should keep only the preches of the requested oustaz', async () => {
     await configure();
 
@@ -115,6 +130,13 @@ describe('PrecheOustaz', () => {
     ]);
     expect(component.episodeCount).toBe(3);
     expect(component.themeCount).toBe(2);
+  });
+
+  it('should match author names regardless of case and surrounding spaces', async () => {
+    await configure(' oustaz a ');
+
+    expect(component.status).toBe('found');
+    expect(component.episodeCount).toBe(3);
   });
 
   it('should render the podcast header and its episodes', async () => {

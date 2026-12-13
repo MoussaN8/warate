@@ -8,9 +8,9 @@
   "start_url": "/",
   "icons": [
     {
-      "src": "logo2.jpg",
-      "sizes": "512x512",
-      "type": "image/jpeg"
+      "src": "logo3-warate.png",
+      "sizes": "1254x1254",
+      "type": "image/png"
     }
   ]
 }

@@ -6,6 +6,7 @@ import { LibraryHome } from './library-home/library-home';
 import { LibraryRecitant } from './library-recitant/library-recitant';
 import { LibraryWorkDetail } from './library-work-detail/library-work-detail';
 import { PrecheOustaz } from './preche-oustaz/preche-oustaz';
+import { Preches } from './preches/preches';
 
 function routeFor(path: string) {
   return routes.find((route) => route.path === path);
@@ -55,6 +56,7 @@ describe('app routes', () => {
 
   it('should keep the existing Prêches destinations', () => {
     expect(routeFor('Accueil')?.component).toBe(Home);
+    expect(routeFor('preches')?.component).toBe(Preches);
     expect(routeFor('Favoris')?.component).toBe(Favoris);
     expect(routeFor('Hors-ligne')?.component).toBe(HorsLigne);
   });

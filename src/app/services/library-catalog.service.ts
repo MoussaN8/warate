@@ -89,6 +89,12 @@ export class LibraryCatalogService {
     return this.adaptRecords(matching);
   }
 
+  /** Tous les enregistrements d'une bibliothèque, adaptés en pistes. */
+  async getAllTracks(library: WorkLibrary): Promise<LibraryTracks> {
+    const records = await this.dataSource.getRecordings(library);
+    return this.adaptRecords(records);
+  }
+
   private adaptRecords(records: readonly LibraryAudioRecord[]): LibraryTracks {
     const tracks: LibraryWorkTrack[] = [];
     const rejected: LibraryAudioRecord[] = [];

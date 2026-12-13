@@ -12,11 +12,10 @@ import { MediaArtwork } from '../components/media-artwork/media-artwork';
 import { Navbar } from '../navbar/navbar';
 import { AudioLibrary, AudioTrack, WorkLibrary, audioTrackKey } from '../model/audio-track.model';
 import { Preche } from '../model/preche.model';
-import { Recitant } from '../model/recitant.model';
 import { StoredTrackDisplay } from '../model/stored-track.model';
 import { Work } from '../model/work.model';
 import { AudioService } from '../services/audio';
-import { LibraryCatalogService } from '../services/library-catalog.service';
+import { LibraryCatalogService, LibraryWorkTrack } from '../services/library-catalog.service';
 import { PRECHE_SOURCE } from '../services/preche-source';
 import { RecentlyPlayedEntry, RecentlyPlayedService } from '../services/recently-played.service';
 
@@ -54,24 +53,6 @@ interface HomeSpotlight {
   preche?: Preche;
 }
 
-/** Carte oustaz (prêches) ou récitant (khassidas/taissir). */
-interface HomePersonCard {
-  key: string;
-  name: string;
-  subtitle: string;
-  type: 'recitant' | 'oustaz';
-  library: AudioLibrary;
-  imageUrl?: string;
-  route: string[];
-}
-
-/** Section de personnes : cartes regroupées sous un titre. */
-interface HomePersonSection {
-  id: string;
-  title: string;
-  cards: HomePersonCard[];
-}
-
 /** Carte écoutable réutilisée par « Écoutés récemment » et « À découvrir ». */
 interface HomePlayableCard {
   key: string;
@@ -92,9 +73,6 @@ interface HomeOustazSummary {
 
 /** Nombre de prêches affichés avant « Voir plus ». */
 const PRECHES_PREVIEW_LIMIT = 6;
-
-/** Nombre de cartes de personnes affichées avant « Tout afficher ». */
-const PEOPLE_PREVIEW_LIMIT = 6;
 
 /**
  * Page d'accueil de Waraté.
@@ -128,9 +106,6 @@ export class Home implements OnInit {
   /** État de lecture exposé en signal pour un rendu fiable en zoneless. */
   readonly isPlaying = toSignal(this.audioService.isPlaying$, { initialValue: false });
 
-  /** Nombre de cartes de personnes affichées avant « Tout afficher ». */
-  readonly peoplePreviewLimit = PEOPLE_PREVIEW_LIMIT;
-
   heroPreche?: Preche;
   currentYear: number = new Date().getFullYear();
 
@@ -162,7 +137,7 @@ export class Home implements OnInit {
     taissir: [],
   };
 
-  private recitantsByLibrary: Record<WorkLibrary, Recitant[]> = {
+  private tracksByLibrary: Record<WorkLibrary, LibraryWorkTrack[]> = {
     khassidas: [],
     taissir: [],
   };
@@ -170,7 +145,6 @@ export class Home implements OnInit {
   private spotlights: Partial<Record<WorkLibrary, HomeSpotlight>> = {};
 
   recentExpanded = false;
-  peopleExpanded = false;
   prechesExpanded = false;
 
   ngOnInit(): void {
@@ -221,20 +195,20 @@ export class Home implements OnInit {
     this.discoveryError = null;
 
     try {
-      const [khassidaWorks, taissirWorks, khassidaRecitants, taissirRecitants] = await Promise.all([
+      const [khassidaWorks, taissirWorks, khassidaTracks, taissirTracks] = await Promise.all([
         this.libraryCatalog.getWorks('khassidas'),
         this.libraryCatalog.getWorks('taissir'),
-        this.libraryCatalog.getRecitants('khassidas'),
-        this.libraryCatalog.getRecitants('taissir'),
+        this.libraryCatalog.getAllTracks('khassidas'),
+        this.libraryCatalog.getAllTracks('taissir'),
       ]);
 
       this.worksByLibrary = {
         khassidas: [...khassidaWorks],
         taissir: [...taissirWorks],
       };
-      this.recitantsByLibrary = {
-        khassidas: [...khassidaRecitants],
-        taissir: [...taissirRecitants],
+      this.tracksByLibrary = {
+        khassidas: [...khassidaTracks.tracks],
+        taissir: [...taissirTracks.tracks],
       };
 
       const [khassidaSpotlight, taissirSpotlight] = await Promise.all([
@@ -255,7 +229,7 @@ export class Home implements OnInit {
       );
       this.discoveryError = 'Impossible de charger les bibliothèques pour le moment.';
       this.worksByLibrary = { khassidas: [], taissir: [] };
-      this.recitantsByLibrary = { khassidas: [], taissir: [] };
+      this.tracksByLibrary = { khassidas: [], taissir: [] };
       this.spotlights = {};
     } finally {
       this.isDiscoveryLoading = false;
@@ -313,7 +287,6 @@ export class Home implements OnInit {
   selectLibraryFilter(filter: HomeLibraryFilter): void {
     this.libraryFilter = filter;
     this.recentExpanded = false;
-    this.peopleExpanded = false;
     this.prechesExpanded = false;
   }
 
@@ -333,24 +306,17 @@ export class Home implements OnInit {
   get quickCards(): HomeQuickCard[] {
     const khassidaWork = this.workQuickCard('khassidas');
     const taissirWork = this.workQuickCard('taissir');
-    const khassidaRecitant = this.recitantQuickCard('khassidas');
-    const taissirRecitant = this.recitantQuickCard('taissir');
     const oustazCards = this.oustazQuickCards();
 
     switch (this.libraryFilter) {
       case 'preches':
         return oustazCards;
       case 'khassidas':
-        return this.compact([khassidaWork, this.workQuickCard('khassidas', 1), khassidaRecitant]);
+        return this.compact([khassidaWork, this.workQuickCard('khassidas', 1)]);
       case 'taissir':
-        return this.compact([taissirWork, this.workQuickCard('taissir', 1), taissirRecitant]);
+        return this.compact([taissirWork, this.workQuickCard('taissir', 1)]);
       default:
-        return this.compact([
-          khassidaWork,
-          taissirWork,
-          oustazCards[0] ?? null,
-          khassidaRecitant ?? taissirRecitant,
-        ]);
+        return this.compact([khassidaWork, taissirWork, oustazCards[0] ?? null]);
     }
   }
 
@@ -373,24 +339,6 @@ export class Home implements OnInit {
     };
   }
 
-  private recitantQuickCard(library: WorkLibrary): HomeQuickCard | null {
-    const recitant = this.recitantsByLibrary[library][0];
-
-    if (recitant === undefined) {
-      return null;
-    }
-
-    return {
-      id: `recitant:${library}:${recitant.id}`,
-      title: recitant.nom,
-      subtitle: 'Récitant',
-      icon: 'pi-user',
-
-      library,
-      route: ['/', library, 'recitant', recitant.id],
-    };
-  }
-
   private oustazQuickCards(): HomeQuickCard[] {
     return this.topOustazs.slice(0, 4).map((summary) => ({
       id: `oustaz:${summary.oustaz}`,
@@ -401,6 +349,43 @@ export class Home implements OnInit {
       library: 'preches',
       route: ['/', 'preches', 'oustaz', summary.oustaz],
     }));
+  }
+
+  /** Cartes Khassidas / Taissir de l'accueil (aucune carte de récitant). */
+  get libraryCards(): HomePlayableCard[] {
+    const library: WorkLibrary | null =
+      this.libraryFilter === 'taissir'
+        ? 'taissir'
+        : this.libraryFilter === 'preches'
+          ? null
+          : 'khassidas';
+
+    if (library === null) {
+      return [];
+    }
+
+    return this.tracksByLibrary[library].map((entry) => ({
+      key: audioTrackKey(entry.track),
+      title: entry.track.titre,
+      subtitle: entry.recitant.nom,
+      ...(entry.track.imageUrl === undefined ? {} : { imageUrl: entry.track.imageUrl }),
+      library,
+      track: entry.track,
+      display: entry.display,
+    }));
+  }
+
+  /** Titre de la section bibliothèque de l'accueil. */
+  get librarySectionTitle(): string {
+    return this.libraryFilter === 'taissir' ? 'Taissir' : 'Khassidas';
+  }
+
+  /** Nombre de khassidas/taissirs mis en avant sur l'accueil. */
+  readonly libraryPreviewLimit = 5;
+
+  /** Aperçu borné de la bibliothèque sélectionnée. */
+  get visibleLibraryCards(): HomePlayableCard[] {
+    return this.libraryCards.slice(0, this.libraryPreviewLimit);
   }
 
   private orderedWorks(library: WorkLibrary): Work[] {
@@ -587,129 +572,13 @@ export class Home implements OnInit {
   }
 
   // ---------------------------------------------------------------------------
-  // Auteurs, Khassidas, Taissir
+  // Prêches
   // ---------------------------------------------------------------------------
-
-  get peopleCards(): HomePersonCard[] {
-    const recitants: HomePersonCard[] = [];
-
-    for (const library of ['khassidas', 'taissir'] as const) {
-      if (this.libraryFilter !== 'all' && this.libraryFilter !== library) {
-        continue;
-      }
-
-      for (const recitant of this.recitantsByLibrary[library]) {
-        recitants.push({
-          key: `recitant:${library}:${recitant.id}`,
-          name: recitant.nom,
-          subtitle: 'Récitant',
-          type: 'recitant',
-          library,
-          route: ['/', library, 'recitant', recitant.id],
-        });
-      }
-    }
-
-    const oustazCards: HomePersonCard[] =
-      this.libraryFilter === 'all' || this.libraryFilter === 'preches'
-        ? this.topOustazs.map((summary) => ({
-            key: `oustaz-person:${summary.oustaz}`,
-            name: summary.oustaz,
-            subtitle: `${summary.count} prêche${summary.count === 1 ? '' : 's'}`,
-            type: 'oustaz' as const,
-            library: 'preches' as const,
-            ...(summary.imageUrl === undefined ? {} : { imageUrl: summary.imageUrl }),
-            route: ['/', 'preches', 'oustaz', summary.oustaz],
-          }))
-        : [];
-
-    if (this.libraryFilter === 'preches') {
-      return oustazCards;
-    }
-
-    if (this.libraryFilter === 'khassidas' || this.libraryFilter === 'taissir') {
-      return recitants;
-    }
-
-    return this.interleave([recitants, oustazCards]);
-  }
-
-  /**
-   * Cartes de la section « Auteurs » : uniquement les oustaz (prêches),
-   * sans doublon de nom.
-   */
-  get authorCards(): HomePersonCard[] {
-    const seen = new Set<string>();
-    const cards: HomePersonCard[] = [];
-
-    for (const card of this.peopleCards) {
-      if (card.type !== 'oustaz') {
-        continue;
-      }
-      const key = this.normalizePersonName(card.name);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      cards.push(card);
-    }
-
-    return cards;
-  }
 
   /** Normalise un nom de personne pour le dédoublonnage (espaces/casse). */
   private normalizePersonName(name: string): string {
     return name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('fr');
   }
-
-  /** Cartes de la section « Khassidas » : récitants de khassidas. */
-  get khassidasCards(): HomePersonCard[] {
-    return this.peopleCards.filter(
-      (card) => card.library === 'khassidas' && card.type === 'recitant',
-    );
-  }
-
-  /** Cartes de la section « Taissir » : récitants de taissir. */
-  get taissirCards(): HomePersonCard[] {
-    return this.peopleCards.filter(
-      (card) => card.library === 'taissir' && card.type === 'recitant',
-    );
-  }
-
-  /** Sections de personnes affichées sur l'accueil. */
-  get peopleSections(): HomePersonSection[] {
-    return [
-      { id: 'authors', title: 'Auteurs', cards: this.authorCards },
-      { id: 'khassidas', title: 'Khassidas', cards: this.khassidasCards },
-      { id: 'taissir', title: 'Taissir', cards: this.taissirCards },
-    ];
-  }
-
-  /** Cartes visibles d'une section (réduction à `peoplePreviewLimit` à moins d'être étendue). */
-  visiblePersonCards(cards: HomePersonCard[]): HomePersonCard[] {
-    return this.peopleExpanded ? cards : cards.slice(0, this.peoplePreviewLimit);
-  }
-
-  togglePeople(): void {
-    this.peopleExpanded = !this.peopleExpanded;
-  }
-
-  private interleave<T>(groups: readonly (readonly T[])[]): T[] {
-    const result: T[] = [];
-    const maxLength = Math.max(0, ...groups.map((group) => group.length));
-
-    for (let index = 0; index < maxLength; index += 1) {
-      for (const group of groups) {
-        if (index < group.length) {
-          result.push(group[index]);
-        }
-      }
-    }
-
-    return result;
-  }
-
-  // ---------------------------------------------------------------------------
-  // Prêches
-  // ---------------------------------------------------------------------------
 
   get topOustazs(): HomeOustazSummary[] {
     const counts = new Map<string, { oustaz: string; count: number; imageUrl?: string }>();
@@ -840,15 +709,6 @@ export class Home implements OnInit {
         return 'text-emerald-400';
       case 'taissir':
         return 'text-amber-400';
-    }
-  }
-
-  personIconToneClass(type: HomePersonCard['type']): string {
-    switch (type) {
-      case 'recitant':
-        return 'text-emerald-300/80';
-      case 'oustaz':
-        return 'text-amber-300/80';
     }
   }
 

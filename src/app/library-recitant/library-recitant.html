@@ -83,12 +83,7 @@
           data-testid="recitant-avatar"
         >
           @if (false) {
-            <img
-              [src]=""
-              [alt]="recitant?.nom ?? 'Récitant'"
-              class="h-full w-full object-cover"
-              loading="lazy"
-            />
+            <img [src]="" [alt]="recitant!.nom" class="h-full w-full object-cover" loading="lazy" />
           } @else {
             <i class="pi text-3xl text-slate-500" [ngClass]="'pi-user'"></i>
           }
@@ -96,7 +91,7 @@
 
         <div class="min-w-0 space-y-2">
           <h1 class="text-2xl font-black tracking-tight text-white" data-testid="recitant-name">
-            {{ recitant?.nom }}
+            {{ recitant!.nom }}
           </h1>
 
           <span

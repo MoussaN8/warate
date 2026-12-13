@@ -1,11 +1,5 @@
 import { NgClass } from '@angular/common';
-import {
-  ChangeDetectorRef,
-  Component,
-  inject,
-  OnDestroy,
-  OnInit,
-} from '@angular/core';
+import { ChangeDetectorRef, Component, inject, OnDestroy, OnInit } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
@@ -16,6 +10,7 @@ import { BottomNavComponent } from '../components/bottom-nav/bottom-nav';
 import { MediaArtwork } from '../components/media-artwork/media-artwork';
 import { Navbar } from '../navbar/navbar';
 import { Preche } from '../model/preche.model';
+import { slugify } from '../library/library-slug';
 import { AudioService } from '../services/audio';
 import { PRECHE_SOURCE } from '../services/preche-source';
 
@@ -98,7 +93,12 @@ export class PrecheOustaz implements OnInit, OnDestroy {
           return;
         }
 
-        const episodes = data.filter((preche) => preche.oustaz === oustazName);
+        // Comparaison normalisée : casse et espaces ne doivent pas séparer
+        // les prêches d'un même auteur dans deux playlists distinctes.
+        const requestedKey = slugify(oustazName);
+        const episodes = data.filter(
+          (preche) => preche.oustaz !== undefined && slugify(preche.oustaz) === requestedKey,
+        );
 
         this.preches = episodes;
         this.status = episodes.length > 0 ? 'found' : 'not-found';

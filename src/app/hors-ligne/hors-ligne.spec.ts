@@ -41,6 +41,21 @@ const taissirStored: StoredTrack = {
   display: taissirDisplay,
 };
 
+const khassida: AudioTrack = {
+  id: 'khassida-1',
+  library: 'khassidas',
+  audioUrl: 'https://example.com/khassida-1.mp3',
+  titre: 'Hudaa Ilaahi',
+  interprete: 'Hizbou Tarkhiya',
+  imageUrl: 'https://example.com/khassida-1.jpg',
+};
+
+const khassidaDisplay: StoredTrackDisplay = { category: 'Khassida', duration: '11:28' };
+const khassidaStored: StoredTrack = {
+  track: khassida,
+  display: khassidaDisplay,
+};
+
 /**
  * Faux élément audio : suffisant pour créer l'AudioService sans lecture réelle.
  */
@@ -130,18 +145,23 @@ describe('HorsLigne', () => {
     const compiled = fixture.nativeElement as HTMLElement;
 
     expect(component.downloads()).toEqual([]);
-    expect(compiled.textContent).toContain('Aucun prêche téléchargé');
+    expect(compiled.textContent).toContain('Aucun audio téléchargé');
   });
 
   it('should display downloaded tracks of the three libraries', () => {
-    downloadService.setDownloads([toStoredTrackFromPreche(preche), taissirStored]);
+    downloadService.setDownloads([toStoredTrackFromPreche(preche), khassidaStored, taissirStored]);
     fixture.detectChanges();
 
-    expect(component.downloads()).toHaveLength(2);
+    expect(component.downloads()).toHaveLength(3);
 
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.textContent).toContain('Le preche du matin');
+    expect(compiled.textContent).toContain('Hudaa Ilaahi');
+    expect(compiled.textContent).toContain('Hizbou Tarkhiya');
+    expect(compiled.textContent).toContain('11:28');
     expect(compiled.textContent).toContain('Tafsir de la sourate Al-Fatiha');
+    expect(compiled.textContent).toContain('Khassidas');
+    expect(compiled.textContent).toContain('Taissir');
   });
 
   it('should refresh the list when the downloads change externally', () => {
@@ -196,7 +216,7 @@ describe('HorsLigne', () => {
     expect(playSpy).toHaveBeenCalledWith(projection);
   });
 
-  it('should ignore playback when the downloaded track has no projection', () => {
+  it('should rebuild the projection from persisted metadata when the catalog is empty', () => {
     const libraryPlayer = TestBed.inject(LibraryPlayer);
     const playSpy = vi.spyOn(libraryPlayer, 'play');
     const catalog = TestBed.inject(LibraryTrackCatalog);
@@ -205,7 +225,33 @@ describe('HorsLigne', () => {
     component.play(taissirStored);
 
     expect(getSpy).toHaveBeenCalledWith(taissirStored.track);
-    expect(playSpy).not.toHaveBeenCalled();
+    expect(playSpy).toHaveBeenCalledTimes(1);
+    expect(playSpy).toHaveBeenCalledWith({
+      track: taissirStored.track,
+      display: taissirDisplay,
+    });
+  });
+
+  it('should rebuild the khassida projection from its persisted category and duration', () => {
+    const libraryPlayer = TestBed.inject(LibraryPlayer);
+    const playSpy = vi.spyOn(libraryPlayer, 'play');
+    const catalog = TestBed.inject(LibraryTrackCatalog);
+    vi.spyOn(catalog, 'get').mockReturnValue(null);
+
+    component.play(khassidaStored);
+
+    expect(playSpy).toHaveBeenCalledWith({ track: khassida, display: khassidaDisplay });
+  });
+
+  it('should remove a khassida download through the same generic service', async () => {
+    downloadService.setDownloads([khassidaStored]);
+    fixture.detectChanges();
+
+    await component.removeDownload(new MouseEvent('click', { bubbles: true }), khassidaStored);
+    fixture.detectChanges();
+
+    expect(downloadService.removeTrack).toHaveBeenCalledWith(khassida);
+    expect(component.downloads()).toHaveLength(0);
   });
 
   it('should start playback when a downloaded card is activated with the Enter key', () => {
@@ -245,7 +291,7 @@ describe('HorsLigne', () => {
     expect(downloadService.removeTrack).toHaveBeenCalledTimes(1);
     expect(downloadService.removeTrack).toHaveBeenCalledWith(toStoredTrackFromPreche(preche).track);
     expect(component.downloads()).toHaveLength(0);
-    expect(compiled.textContent).toContain('Aucun prêche téléchargé');
+    expect(compiled.textContent).toContain('Aucun audio téléchargé');
   });
 
   it('should display the storage unavailable state instead of the empty list', () => {
@@ -261,8 +307,8 @@ describe('HorsLigne', () => {
     const compiled = unavailableFixture.nativeElement as HTMLElement;
 
     expect(unavailableFixture.componentInstance.isStorageUnavailable).toBe(true);
-    expect(compiled.textContent).toContain('indisponibles');
-    expect(compiled.textContent).not.toContain('Aucun prêche téléchargé');
+    expect(compiled.textContent).toContain('Impossible de charger vos téléchargements');
+    expect(compiled.textContent).not.toContain('Aucun audio téléchargé');
   });
 
   it('should list downloads again when the storage recovers and retry is requested', () => {
