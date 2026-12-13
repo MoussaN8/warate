@@ -7,6 +7,7 @@ import { Subscription } from 'rxjs';
 
 import { PrechePlayer } from '../audio/preche-player';
 import { BottomNavComponent } from '../components/bottom-nav/bottom-nav';
+import { ContactSection } from '../contact/contact-section';
 import { MediaArtwork } from '../components/media-artwork/media-artwork';
 import { Navbar } from '../navbar/navbar';
 import { Preche } from '../model/preche.model';
@@ -63,6 +64,7 @@ const PLAYLIST_PREVIEW_LIMIT = 4;
     Navbar,
     BottomNavComponent,
     MediaArtwork,
+    ContactSection,
     LucideUserRound,
     LucideAudioLines,
     LucidePlay,

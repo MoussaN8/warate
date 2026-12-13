@@ -6,6 +6,7 @@ import { Preche } from '../model/preche.model';
 import { StoredTrack } from '../model/stored-track.model';
 import { DownloadService } from '../services/download-service';
 import { BottomNavComponent } from '../components/bottom-nav/bottom-nav';
+import { ContactSection } from '../contact/contact-section';
 import { MediaArtwork } from '../components/media-artwork/media-artwork';
 import { PrechePlayer } from '../audio/preche-player';
 import { LibraryTrackCatalog } from '../audio/library-track-catalog';
@@ -13,7 +14,7 @@ import { LibraryPlayer } from '../audio/library-player';
 
 @Component({
   selector: 'app-hors-ligne',
-  imports: [AsyncPipe, NgClass, BottomNavComponent, MediaArtwork],
+  imports: [AsyncPipe, NgClass, BottomNavComponent, MediaArtwork, ContactSection],
   templateUrl: './hors-ligne.html',
   styleUrl: './hors-ligne.css',
 })

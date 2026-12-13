@@ -7,6 +7,7 @@ import { Subscription } from 'rxjs';
 import { toAudioTrack } from '../audio/adapters/preche.adapter';
 import { PrechePlayer } from '../audio/preche-player';
 import { BottomNavComponent } from '../components/bottom-nav/bottom-nav';
+import { ContactSection } from '../contact/contact-section';
 import { MediaArtwork } from '../components/media-artwork/media-artwork';
 import { Navbar } from '../navbar/navbar';
 import { Preche } from '../model/preche.model';
@@ -34,7 +35,7 @@ export type PrecheOustazStatus = 'loading' | 'found' | 'not-found' | 'error';
  */
 @Component({
   selector: 'app-preche-oustaz',
-  imports: [NgClass, RouterLink, Navbar, BottomNavComponent, MediaArtwork],
+  imports: [NgClass, RouterLink, Navbar, BottomNavComponent, MediaArtwork, ContactSection],
   templateUrl: './preche-oustaz.html',
   styleUrl: './preche-oustaz.css',
 })

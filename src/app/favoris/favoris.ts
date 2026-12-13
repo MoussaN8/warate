@@ -7,13 +7,14 @@ import { StoredTrack, StoredTrackDisplay } from '../model/stored-track.model';
 import { FavorisService } from '../services/favoris';
 import { AudioService } from '../services/audio';
 import { BottomNavComponent } from '../components/bottom-nav/bottom-nav';
+import { ContactSection } from '../contact/contact-section';
 import { PrechePlayer } from '../audio/preche-player';
 import { LibraryTrackCatalog } from '../audio/library-track-catalog';
 import { LibraryPlayer } from '../audio/library-player';
 
 @Component({
   selector: 'app-favoris',
-  imports: [AsyncPipe, NgClass, BottomNavComponent],
+  imports: [AsyncPipe, NgClass, BottomNavComponent, ContactSection],
   templateUrl: './favoris.html',
   styleUrl: './favoris.css',
 })
