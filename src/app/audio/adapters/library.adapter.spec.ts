@@ -19,6 +19,7 @@ describe('library.adapter (LibraryAudio)', () => {
     expect(result.projection.track).toEqual({
       id: 'doc-1',
       library: 'khassidas',
+      workId: 'khassidas-hudaa-ilaahi',
       audioUrl: record.audioUrl,
       titre: record.titre,
       interprete: record.recitant,
