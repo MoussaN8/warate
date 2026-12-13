@@ -2,6 +2,7 @@ import { AudioTrack } from '../../model/audio-track.model';
 import { LibraryAudioRecord } from '../../model/library-audio.model';
 import { StoredTrack, StoredTrackDisplay } from '../../model/stored-track.model';
 import { formatLibraryDuration } from '../../library/library-duration';
+import { workIdFor } from '../../library/library-slug';
 
 /**
  * Projection d'un enregistrement bibliothèque vers le socle audio commun.
@@ -60,6 +61,7 @@ export function buildLibraryTrack(record: LibraryAudioRecord): LibraryTrackResul
   const track: AudioTrack = {
     id: record.id,
     library,
+    workId: workIdFor(library, record.titre),
     audioUrl: record.audioUrl,
     titre: record.titre,
     interprete: record.recitant,

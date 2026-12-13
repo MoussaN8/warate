@@ -149,7 +149,10 @@
               {{ favorit.track.titre }}
             </h4>
 
-            <p class="text-[11px] text-slate-400 truncate mt-0.5">
+            <p
+              class="text-[11px] text-slate-400 truncate mt-0.5"
+              [class.uppercase]="favorit.track.library !== 'preches'"
+            >
               {{ favorit.display?.author ?? favorit.track.interprete }}
             </p>
 

@@ -90,7 +90,10 @@
         </div>
 
         <div class="min-w-0 space-y-2">
-          <h1 class="text-2xl font-black tracking-tight text-white" data-testid="recitant-name">
+          <h1
+            class="text-2xl font-black tracking-tight text-white uppercase"
+            data-testid="recitant-name"
+          >
             {{ recitant!.nom }}
           </h1>
 
@@ -169,10 +172,11 @@
                   }
 
                   <p
-                    class="mt-0.5 truncate text-[11px] text-slate-400"
+                    class="mt-0.5 truncate text-[11px] text-slate-400 tracking-wide"
                     data-testid="recitation-recitant-name"
                   >
-                    {{ entry.recitant.nom }} — {{ entry.track.titre }}
+                    <span class="uppercase">{{ entry.recitant.nom }}</span> —
+                    {{ entry.track.titre }}
                   </p>
 
                   <div class="mt-2 flex flex-wrap items-center gap-2">
@@ -186,7 +190,7 @@
                     }
                     @if (entry.recitant.nom) {
                       <span
-                        class="inline-flex items-center gap-1 rounded-full border border-slate-800 bg-slate-900 px-2 py-0.5 text-[9px] font-semibold text-slate-400"
+                        class="inline-flex items-center gap-1 rounded-full border border-slate-800 bg-slate-900 px-2 py-0.5 text-[9px] font-semibold text-slate-400 uppercase"
                       >
                         <i class="pi pi-pen-to-square text-[8px]"></i>
                         {{ entry.recitant.nom }}

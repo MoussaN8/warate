@@ -13,7 +13,7 @@ import { LibraryCatalogService, LibraryWorkTrack } from '../services/library-cat
 import { AudioService } from '../services/audio';
 import { LibraryPlayer } from '../audio/library-player';
 
-type KhassidasTab = 'khassidas' | 'recitants';
+type LibraryTab = 'tracks' | 'recitants';
 
 export interface RecitantSummary {
   recitant: Recitant;
@@ -24,8 +24,10 @@ export interface RecitantSummary {
 /**
  * Page d'accueil commune aux bibliothèques Khassidas et Taissir.
  *
- * Khassidas : refonte visuelle dédiée (onglets Khassidas / Récitants & Kourels).
- * Taissir : conserve la présentation existante.
+ * Les deux bibliothèques partagent exactement la même interface : la route
+ * (`data.library`) alimente les textes et le catalogue. Seuls les documents
+ * Firestore de la catégorie correspondante sont chargés par
+ * `LibraryCatalogService`.
  */
 @Component({
   selector: 'app-library-home',
@@ -44,15 +46,15 @@ export class LibraryHome implements OnInit {
 
   works: Work[] = [];
   recitants: Recitant[] = [];
-  /** Tous les enregistrements (utilisés par la vue Khassidas). */
+  /** Tous les enregistrements de la bibliothèque (cartes et récitants). */
   allTracks: LibraryWorkTrack[] = [];
   recitantSummaries: RecitantSummary[] = [];
 
   isLoading = true;
   errorMessage: string | null = null;
 
-  /** Onglet actif (Khassidas uniquement). */
-  activeTab: KhassidasTab = 'khassidas';
+  /** Onglet actif : enregistrements ou récitants. */
+  activeTab: LibraryTab = 'tracks';
 
   private readonly currentTrack = toSignal(this.audio.currentTrack$);
   private readonly isPlaying = toSignal(this.audio.isPlaying$, { initialValue: false });
@@ -66,26 +68,15 @@ export class LibraryHome implements OnInit {
     this.errorMessage = null;
 
     try {
-      if (this.isKhassidas) {
-        const [works, recitants, all] = await Promise.all([
-          this.catalog.getWorks(this.library),
-          this.catalog.getRecitants(this.library),
-          this.catalog.getAllTracks(this.library),
-        ]);
-        this.works = [...works];
-        this.recitants = [...recitants];
-        this.allTracks = [...all.tracks];
-        this.recitantSummaries = this.buildRecitantSummaries(this.allTracks);
-      } else {
-        const [works, recitants] = await Promise.all([
-          this.catalog.getWorks(this.library),
-          this.catalog.getRecitants(this.library),
-        ]);
-        this.works = [...works];
-        this.recitants = [...recitants];
-        this.allTracks = [];
-        this.recitantSummaries = [];
-      }
+      const [works, recitants, all] = await Promise.all([
+        this.catalog.getWorks(this.library),
+        this.catalog.getRecitants(this.library),
+        this.catalog.getAllTracks(this.library),
+      ]);
+      this.works = [...works];
+      this.recitants = [...recitants];
+      this.allTracks = [...all.tracks];
+      this.recitantSummaries = this.buildRecitantSummaries(this.allTracks);
       this.isLoading = false;
     } catch (error) {
       const code = (error as { code?: unknown })?.code;
@@ -109,7 +100,7 @@ export class LibraryHome implements OnInit {
     void this.load();
   }
 
-  setTab(tab: KhassidasTab): void {
+  setTab(tab: LibraryTab): void {
     this.activeTab = tab;
   }
 
@@ -124,7 +115,33 @@ export class LibraryHome implements OnInit {
   get libraryDescription(): string {
     return this.isKhassidas
       ? "Découvrez les khassidas de Cheikh Ahmadou Bamba (Serigne Touba), des œuvres poétiques et spirituelles empreintes d'amour pour le Prophète Mouhammad ﷺ, de dévotion envers Allah et d'enseignements pour l'élévation de l'âme."
-      : 'Commentaires, tafsir et récitations pour approfondir la compréhension.';
+      : "Découvrez les Taissir d'El Hadji Malick Sy, des écrits empreints de spiritualité et de sagesse, transmis à travers les générations et porteurs de précieux enseignements religieux.";
+  }
+
+  /** Titre de la section des enregistrements, adapté à la bibliothèque. */
+  get tracksSectionTitle(): string {
+    return this.isKhassidas ? 'Œuvres majeures' : 'Taissirs';
+  }
+
+  /**
+   * Libellé de l'onglet et de la section des récitants.
+   *
+   * Seule la bibliothèque Khassidas comporte des kourels ; Taissir est
+   * exclusivement constituée de récitants.
+   */
+  get recitantsLabel(): string {
+    return this.isKhassidas ? 'Récitants & Kourels' : 'Récitants';
+  }
+
+  /** Message d'état vide adapté à la bibliothèque. */
+  get tracksEmptyTitle(): string {
+    return this.isKhassidas ? 'Aucune khassida disponible' : 'Aucun taissir disponible';
+  }
+
+  /** Libellé du compteur d'un récitant. */
+  recitantTrackCount(count: number): string {
+    const noun = this.isKhassidas ? 'enregistrement' : 'taissir';
+    return `${count} ${noun}${count > 1 ? 's' : ''}`;
   }
 
   play(entry: LibraryWorkTrack): void {

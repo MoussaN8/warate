@@ -260,13 +260,20 @@ describe('LibraryTrackActions', () => {
       expect(warn).toHaveBeenCalledTimes(1);
     });
 
-    it('should serve Taissir through the same implementation', () => {
+    it('should serve Taissir through the same implementation', async () => {
       catalog.remember(taissirSameId);
 
       actions.toggleFavorite(taissirSameId.track);
 
       expect(favoris.toggleTrack).toHaveBeenCalledWith(taissirSameId.track, taissirSameId.display);
       expect(actions.isFavorite(taissirSameId.track)).toBe(true);
+
+      await actions.download(taissirSameId.track);
+
+      expect(downloads.downloadTrack).toHaveBeenCalledWith(
+        taissirSameId.track,
+        taissirSameId.display,
+      );
     });
   });
 
