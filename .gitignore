@@ -42,3 +42,12 @@ __screenshots__/
 # System files
 .DS_Store
 Thumbs.db
+
+# Artefacts de patch (git apply)
+*.orig
+*.rej
+
+# Audits locaux et assets en cours de validation
+/audit-b10/
+/audit-b11/
+/public/ui-khassida.png
