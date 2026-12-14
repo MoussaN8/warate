@@ -390,7 +390,12 @@ export class Home implements OnInit {
   }
 
   /** Nombre de khassidas/taissirs mis en avant sur l'accueil. */
-  readonly libraryPreviewLimit = 5;
+  readonly libraryPreviewLimit = 6;
+
+  /** Page de la bibliothèque correspondant au filtre actif. */
+  get libraryRoute(): string {
+    return this.libraryFilter === 'taissir' ? '/taissir' : '/khassidas';
+  }
 
   /** Aperçu borné de la bibliothèque sélectionnée. */
   get visibleLibraryCards(): HomePlayableCard[] {

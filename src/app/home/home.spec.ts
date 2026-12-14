@@ -9,6 +9,8 @@ import { AudioTrack } from '../model/audio-track.model';
 import { Preche } from '../model/preche.model';
 import { AUDIO_ELEMENT, AudioService } from '../services/audio';
 import { PRECHE_SOURCE } from '../services/preche-source';
+import { LibraryCatalogService, LibraryWorkTrack } from '../services/library-catalog.service';
+import { WorkLibrary } from '../model/audio-track.model';
 import { Home } from './home';
 
 /**
@@ -382,5 +384,108 @@ describe('Home', () => {
     const secondCompiled = secondFixture.nativeElement as HTMLElement;
     expect(secondCompiled.textContent).toContain('Impossible de charger les prêches');
     expect(secondCompiled.textContent).not.toContain('Aucun prêche trouvé');
+  });
+});
+
+describe('Home — aperçu des bibliothèques', () => {
+  let component: Home;
+  let fixture: ComponentFixture<Home>;
+
+  const libraryTrack = (library: WorkLibrary, index: number): LibraryWorkTrack => ({
+    track: {
+      id: `${library}-${index}`,
+      library,
+      audioUrl: `https://cdn.example.com/${library}-${index}.mp3`,
+      titre: `${library === 'khassidas' ? 'Khassida' : 'Taissir'} ${index}`,
+      interprete: 'Récitant',
+      imageUrl: `https://cdn.example.com/${library}-${index}.jpg`,
+    },
+    display: { category: library === 'khassidas' ? 'Khassida' : 'Taissir', duration: '05:00' },
+    recitant: { id: `recitant-${index}`, nom: 'Récitant' },
+    record: {
+      id: `${library}-${index}`,
+      audioUrl: `https://cdn.example.com/${library}-${index}.mp3`,
+      category: library === 'khassidas' ? 'khassida' : 'taissir',
+      cover: `https://cdn.example.com/${library}-${index}.jpg`,
+      duree: '05:00',
+      recitant: 'Récitant',
+      titre: `${library === 'khassidas' ? 'Khassida' : 'Taissir'} ${index}`,
+    },
+  });
+
+  const sevenKhassidas = Array.from({ length: 7 }, (_, index) =>
+    libraryTrack('khassidas', index + 1),
+  );
+  const sevenTaissirs = Array.from({ length: 7 }, (_, index) => libraryTrack('taissir', index + 1));
+
+  beforeEach(async () => {
+    localStorage.clear();
+    const catalog = {
+      getWorks: vi.fn(async () => []),
+      getRecitants: vi.fn(async () => []),
+      getAllTracks: vi.fn(async (library: WorkLibrary) => ({
+        tracks: library === 'khassidas' ? sevenKhassidas : sevenTaissirs,
+        rejected: [],
+      })),
+      getWorkDetails: vi.fn(async () => ({ status: 'not-found' as const })),
+    };
+
+    await TestBed.configureTestingModule({
+      imports: [Home],
+      providers: [
+        provideRouter([]),
+        { provide: AUDIO_ELEMENT, useValue: createAudioElement() },
+        { provide: AudioOfflineSources, useValue: { for: () => null } },
+        { provide: PRECHE_SOURCE, useValue: { getPreches: () => of(preches) } },
+        { provide: LibraryCatalogService, useValue: catalog },
+      ],
+    }).compileComponents();
+
+    fixture = TestBed.createComponent(Home);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  it('limite la liste Khassidas à six enregistrements', () => {
+    expect(component.libraryCards).toHaveLength(7);
+    expect(component.visibleLibraryCards).toHaveLength(6);
+    expect(component.visibleLibraryCards.map((card) => card.title)).toEqual([
+      'Khassida 1',
+      'Khassida 2',
+      'Khassida 3',
+      'Khassida 4',
+      'Khassida 5',
+      'Khassida 6',
+    ]);
+  });
+
+  it('limite aussi la liste Taissir à six enregistrements', () => {
+    component.selectLibraryFilter('taissir');
+    fixture.detectChanges();
+
+    expect(component.visibleLibraryCards).toHaveLength(6);
+    expect(component.librarySectionTitle).toBe('Taissir');
+  });
+
+  it('relie « Voir playlist » vers la bibliothèque affichée', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    const link = fixture.nativeElement.querySelector(
+      'section[aria-labelledby="library-section-title"] a',
+    ) as HTMLAnchorElement | null;
+
+    expect(link?.textContent?.trim()).toBe('Voir playlist');
+    expect(link?.getAttribute('href')).toBe('/khassidas');
+    expect(component.libraryRoute).toBe('/khassidas');
+
+    component.selectLibraryFilter('taissir');
+
+    expect(component.libraryRoute).toBe('/taissir');
   });
 });
